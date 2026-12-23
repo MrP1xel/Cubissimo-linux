@@ -22,7 +22,7 @@ deb() {
     chmod 755 "$root/usr/bin/cubissimo"
     install -Dm 644 "packaging/$ID.desktop" "$root/usr/share/applications/$ID.desktop"
     install -Dm 644 src/icons/cubissimo-principal.svg "$root/usr/share/icons/hicolor/scalable/apps/$ID.svg"
-    install -m 644 README.md "$root/usr/share/doc/cubissimo/"
+    install -m 644 README.md LICENSE "$root/usr/share/doc/cubissimo/"
     cat > "$root/DEBIAN/control" <<EOF
 Package: cubissimo
 Version: $VERSION
@@ -46,7 +46,7 @@ portable() {
     python3 -m PyInstaller --noconfirm --log-level WARN --workpath build/pyinstaller --distpath build/portable packaging/cubissimo.spec
     rm -rf "build/$name"
     mv build/portable/cubissimo "build/$name"
-    cp README.md "build/$name/"
+    cp README.md LICENSE "build/$name/"
     tar -C build -czf "dist/$name.tar.gz" "$name"
 }
 

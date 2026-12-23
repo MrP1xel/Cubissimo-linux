@@ -133,6 +133,10 @@ python3 tests/test_interface.py
 
 GitHub Actions lance les tests, compile les deux versions et publie la release.
 
+## Licence
+
+Cubissimo est distribué sous [licence GPL-3.0](LICENSE) : tu peux l'utiliser, le modifier et le partager, à condition que les versions que tu distribues restent sous la même licence, avec leur code source.
+
 ---
 
 Projet indépendant, sans lien avec les fabricants de Rubik's Cube ou de GoCube.
