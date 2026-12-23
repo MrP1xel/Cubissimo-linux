@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="416" height="416" viewBox="0 0 416 416">
+  <defs><linearGradient id="fond" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#32323c"/><stop offset="1" stop-color="#19191f"/></linearGradient></defs>
+  <rect width="416" height="416" rx="98" fill="url(#fond)"/>
+  <ellipse cx="208" cy="347" rx="95" ry="17" fill="#000000" fill-opacity="0.3"/>
+  <path d="M68 177A147 147 0 0 1 348 177" fill="none" stroke="#57e389" stroke-width="17"/>
+  <circle cx="59.500" cy="174" r="9" fill="#57e389"/>
+  <circle cx="356.500" cy="174" r="9" fill="#57e389"/>
+  <rect x="201" y="46" width="14" height="26" fill="#57e389"/>
+  <rect x="186" y="30" width="44" height="24" rx="11" fill="#57e389"/>
+  <polygon points="208.0,91.8 313.6,152.4 313.6,273.6 208.0,334.2 102.4,273.6 102.4,152.4" fill="#1c1c1e" stroke="#1c1c1e" stroke-width="2" stroke-linejoin="round"/>
+  <polygon points="208.0,93.3 240.5,112.0 208.0,130.7 175.5,112.0" fill="#e33333"/>
+  <polygon points="243.2,113.5 275.7,132.2 243.2,150.9 210.7,132.2" fill="#2563eb"/>
+  <polygon points="278.4,133.7 310.9,152.4 278.4,171.1 245.9,152.4" fill="#29c740"/>
+  <polygon points="172.8,113.5 205.3,132.2 172.8,150.9 140.3,132.2" fill="#29c740"/>
+  <polygon points="208.0,133.7 240.5,152.4 208.0,171.1 175.5,152.4" fill="#ffffff"/>
+  <polygon points="243.2,153.9 275.7,172.6 243.2,191.3 210.7,172.6" fill="#e33333"/>
+  <polygon points="137.6,133.7 170.1,152.4 137.6,171.1 105.1,152.4" fill="#ff7a00"/>
+  <polygon points="172.8,153.9 205.3,172.6 172.8,191.3 140.3,172.6" fill="#ffd600"/>
+  <polygon points="208.0,174.1 240.5,192.8 208.0,211.5 175.5,192.8" fill="#ffffff"/>
+  <polygon points="103.7,192.0 136.3,210.7 136.3,173.4 103.7,154.7" fill="#ffd600"/>
+  <polygon points="138.9,212.2 171.5,230.9 171.5,193.6 138.9,174.9" fill="#ffffff"/>
+  <polygon points="174.1,232.4 206.7,251.1 206.7,213.8 174.1,195.1" fill="#29c740"/>
+  <polygon points="103.7,232.4 136.3,251.1 136.3,213.8 103.7,195.1" fill="#ff7a00"/>
+  <polygon points="138.9,252.6 171.5,271.3 171.5,234.0 138.9,215.3" fill="#29c740"/>
+  <polygon points="174.1,272.8 206.7,291.5 206.7,254.2 174.1,235.5" fill="#e33333"/>
+  <polygon points="103.7,272.8 136.3,291.5 136.3,254.2 103.7,235.5" fill="#ffffff"/>
+  <polygon points="138.9,293.0 171.5,311.7 171.5,274.4 138.9,255.7" fill="#ffd600"/>
+  <polygon points="174.1,313.2 206.7,331.9 206.7,294.6 174.1,275.9" fill="#2563eb"/>
+  <polygon points="241.9,232.4 209.3,251.1 209.3,213.8 241.9,195.1" fill="#ffd600"/>
+  <polygon points="277.1,212.2 244.5,230.9 244.5,193.6 277.1,174.9" fill="#2563eb"/>
+  <polygon points="312.3,192.0 279.7,210.7 279.7,173.4 312.3,154.7" fill="#ffffff"/>
+  <polygon points="241.9,272.8 209.3,291.5 209.3,254.2 241.9,235.5" fill="#29c740"/>
+  <polygon points="277.1,252.6 244.5,271.3 244.5,234.0 277.1,215.3" fill="#e33333"/>
+  <polygon points="312.3,232.4 279.7,251.1 279.7,213.8 312.3,195.1" fill="#ffd600"/>
+  <polygon points="241.9,313.2 209.3,331.9 209.3,294.6 241.9,275.9" fill="#ffffff"/>
+  <polygon points="277.1,293.0 244.5,311.7 244.5,274.4 277.1,255.7" fill="#ff7a00"/>
+  <polygon points="312.3,272.8 279.7,291.5 279.7,254.2 312.3,235.5" fill="#2563eb"/>
+</svg>

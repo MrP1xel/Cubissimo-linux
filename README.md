@@ -1,3 +1,5 @@
+<img src="src/icons/cubissimo-principal.svg" alt="" width="96">
+
 # Cubissimo
 
 Chronomètre Linux pour Rubik's Cube connecté en Bluetooth. Il suit le cube en direct et **arrête le chrono tout seul dès que le cube est résolu**, même si la connexion saute en cours de route.
@@ -36,7 +38,7 @@ Télécharge un fichier depuis la page [Releases](https://github.com/MrP1xel/Cub
 Pour Ubuntu 24.04, Zorin OS 18, Debian 13 ou plus récent :
 
 ```bash
-sudo apt install ./cubissimo_1.0.0_amd64.deb
+sudo apt install ./cubissimo_1.0.1_amd64.deb
 ```
 
 Cubissimo apparaît ensuite dans le menu des applications. Pour le désinstaller : `sudo apt remove cubissimo`.
@@ -46,8 +48,8 @@ Cubissimo apparaît ensuite dans le menu des applications. Pour le désinstaller
 Sans installation, avec Python et GTK inclus. Il faut une distribution aussi récente qu'Ubuntu 24.04 (glibc 2.39) et BlueZ, le service Bluetooth de Linux.
 
 ```bash
-tar xzf cubissimo-1.0.0-linux-x86_64.tar.gz
-./cubissimo-1.0.0-linux-x86_64/cubissimo
+tar xzf cubissimo-1.0.1-linux-x86_64.tar.gz
+./cubissimo-1.0.1-linux-x86_64/cubissimo
 ```
 
 ## Utilisation
@@ -126,8 +128,8 @@ python3 tests/test_interface.py
 ### Publier une version
 
 1. Change `VERSION` dans `src/cubissimo.py` et les noms de fichiers dans ce README.
-2. Écris les nouveautés dans `docs/notes/v1.0.1.md`.
-3. Pousse un tag du même numéro, par exemple `v1.0.1`.
+2. Écris les nouveautés dans `docs/notes/v1.0.2.md`.
+3. Pousse un tag du même numéro, par exemple `v1.0.2`.
 
 GitHub Actions lance les tests, compile les deux versions et publie la release.
 

@@ -21,7 +21,8 @@ from fireworks import Fireworks  # noqa: E402
 from scramble import Scramble  # noqa: E402
 from session import DATA, Session, average, best, export, fmt, value  # noqa: E402
 
-VERSION = "1.0.0"
+VERSION = "1.0.1"
+ICONS = Path(__file__).parent / "icons"
 APP_ID = "io.github.MrP1xel.Cubissimo"
 log = logging.getLogger("cube.ui")
 COLORS = {"U": (1.0, 1.0, 1.0), "D": (1.0, 0.84, 0.0), "F": (0.16, 0.78, 0.25),
@@ -203,7 +204,9 @@ class Window(Adw.ApplicationWindow):
 
     def _header(self):
         header = Adw.HeaderBar(title_widget=Gtk.Box())
-        header.pack_start(label("Cubissimo", "marque", margin_start=8))
+        self.logo = Gtk.Image(pixel_size=32, margin_start=6)
+        header.pack_start(self.logo)
+        header.pack_start(label("Cubissimo", "marque", margin_start=2))
         header.pack_end(button("+ Session", self.ask_session, "principal", valign=Gtk.Align.CENTER))
         self.theme_button = button("Sombre", self.toggle_theme, valign=Gtk.Align.CENTER)
         header.pack_end(self.theme_button)
@@ -301,6 +304,7 @@ class Window(Adw.ApplicationWindow):
             css = css.replace("$" + name, color)
         self.css.load_from_string(css)
         self.theme_button.set_label("Clair" if dark else "Sombre")
+        self.logo.set_from_file(str(ICONS / f"cubissimo-{'sombre' if dark else 'clair'}.svg"))
 
     def toggle_theme(self):
         self.settings.dark = not self.settings.dark

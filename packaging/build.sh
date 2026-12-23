@@ -12,6 +12,7 @@ deb() {
     rm -rf "$root"
     install -d "$root/DEBIAN" "$root/usr/bin" "$root/usr/lib/cubissimo/vendor" "$root/usr/share/doc/cubissimo"
     install -m 644 src/*.py "$root/usr/lib/cubissimo/"
+    install -Dm 644 -t "$root/usr/lib/cubissimo/icons" src/icons/*.svg
     # bleak est absent ou trop ancien dans les dépôts : il est livré avec l'application.
     python3 -m pip install --quiet --no-compile --target "$root/usr/lib/cubissimo/vendor" -r requirements.txt
     rm -rf "$root/usr/lib/cubissimo/vendor/bin"
@@ -20,7 +21,7 @@ deb() {
         > "$root/usr/bin/cubissimo"
     chmod 755 "$root/usr/bin/cubissimo"
     install -Dm 644 "packaging/$ID.desktop" "$root/usr/share/applications/$ID.desktop"
-    install -Dm 644 "packaging/$ID.svg" "$root/usr/share/icons/hicolor/scalable/apps/$ID.svg"
+    install -Dm 644 src/icons/cubissimo-principal.svg "$root/usr/share/icons/hicolor/scalable/apps/$ID.svg"
     install -m 644 README.md "$root/usr/share/doc/cubissimo/"
     cat > "$root/DEBIAN/control" <<EOF
 Package: cubissimo

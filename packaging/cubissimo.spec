@@ -4,7 +4,7 @@ from PyInstaller.utils.hooks import collect_submodules
 a = Analysis(
     ["../src/cubissimo.py"],
     pathex=["../src"],
-    datas=[("io.github.MrP1xel.Cubissimo.svg", "share/icons/hicolor/scalable/apps")],
+    datas=[("../src/icons", "icons")],
     hiddenimports=["cairo", "gi._gi_cairo"]      # chargés par GTK au moment de dessiner
     + collect_submodules("bleak.backends.bluezdbus") + collect_submodules("dbus_fast"),
     hooksconfig={"gi": {"module-versions": {"Gtk": "4.0", "Gdk": "4.0", "Gsk": "4.0", "Adw": "1"},
