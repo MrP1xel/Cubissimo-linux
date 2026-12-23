@@ -1,0 +1,4 @@
+<full-backup-content>
+    <include domain="file" path="temps.json" />
+    <include domain="file" path="reglages.json" />
+</full-backup-content>
