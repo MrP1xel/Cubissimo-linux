@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Cubissimo
+GenericName=Chronomètre de Rubik's Cube
+Comment=Chronomètre pour Rubik's Cube connecté en Bluetooth
+Exec=cubissimo
+Icon=io.github.MrP1xel.Cubissimo
+Terminal=false
+Categories=Game;LogicGame;
+Keywords=rubik;cube;chrono;timer;speedcubing;
+StartupNotify=true

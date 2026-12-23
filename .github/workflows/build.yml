@@ -1,0 +1,73 @@
+name: Tests et release
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dépendances
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            python3-gi python3-gi-cairo python3-numpy python3-pip python3-venv python3-dev \
+            gir1.2-gtk-4.0 gir1.2-adw-1 adwaita-icon-theme libgtk-4-bin libglib2.0-bin \
+            bluez binutils dpkg-dev xvfb xauth dbus
+          /usr/bin/python3 -m venv --system-site-packages "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install -r requirements.txt pyinstaller==6.*
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+          echo "GSK_RENDERER=cairo" >> "$GITHUB_ENV"
+      - name: Le tag correspond à la version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: grep -qx "VERSION = \"${GITHUB_REF_NAME#v}\"" src/cubissimo.py
+      - name: Tests
+        run: |
+          python3 tests/test_chrono.py
+          xvfb-run -a dbus-run-session -- timeout 120 python3 tests/test_interface.py
+      - name: Compilation
+        run: packaging/build.sh
+      - name: Les versions compilées démarrent
+        run: |
+          sudo apt-get install -y ./dist/cubissimo_*.deb
+          for app in /usr/bin/cubissimo build/cubissimo-*-linux-x86_64/cubissimo; do
+            "$app" --version
+            code=0
+            xvfb-run -a dbus-run-session -- timeout 10 "$app" > sortie.txt 2>&1 || code=$?
+            cat sortie.txt
+            echo "$app : code $code"
+            test "$code" -eq 124   # encore ouverte au bout de 10 s, donc pas de plantage
+            ! grep -E "Traceback|[A-Za-z]+Error:" sortie.txt || exit 1
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cubissimo
+          path: dist/*
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: cubissimo
+          path: dist
+      - name: Publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd dist && sha256sum * > SHA256SUMS)
+          gh release create "$GITHUB_REF_NAME" dist/* --verify-tag \
+            --title "Cubissimo ${GITHUB_REF_NAME#v}" --notes-file "docs/notes/$GITHUB_REF_NAME.md"
