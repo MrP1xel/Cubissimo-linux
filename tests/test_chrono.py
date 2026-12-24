@@ -4,7 +4,7 @@ sys.path.insert(0, str(Path(__file__).parents[1] / "src"))
 import cube
 import scramble
 import mix, solver
-from session import Session, average, best, export, fmt
+from session import Session, average, average_moves, best, export, fewest, fmt, overall, ranked
 
 def inverse(m): return m[0] + {"": "'", "'": "", "2": "2"}[m[1:]]
 
@@ -225,11 +225,22 @@ class Tests(unittest.TestCase):
         self.assertEqual(self.s.solves, []); self.assertIsNone(average([], 5)); self.assertIsNone(best([]))
         solves = [{"temps": t} for t in (10, 20, 30, 40, 99)]
         self.assertEqual(average(solves, 5), 30); self.assertEqual(best(solves)["temps"], 10)
+        self.assertAlmostEqual(overall(solves), 199 / 5); self.assertIsNone(overall([])); self.assertIsNone(average(solves, 15))
         self.s.penalize(solves[0], "+2"); self.assertEqual(best(solves)["temps"], 10)
         self.s.penalize(solves[0], "DNF"); self.assertEqual(best(solves)["temps"], 20)
         self.assertAlmostEqual(average(solves, 5), (30 + 40 + 99) / 3)
         self.s.penalize(solves[1], "DNF"); self.assertEqual(fmt(average(solves, 5)), "DNF")
         self.s.penalize(solves[0], "DNF"); self.assertNotIn("penalite", solves[0])
         self.assertEqual([fmt(x) for x in (None, 9.5, 65.07)], ["–", "9,50", "1:05,07"])
+    def test_moins_de_coups_et_classement(self):
+        def s(t, m, **k): return dict(dict(temps=t, mouvements=m, approximatif=False, manuel=False, coupure=False), **k)
+        unsure = [s(50, 5, coupure=True), s(50, 6, approximatif=True), s(50, 7, manuel=True), s(50, 8, penalite="DNF"), s(50, 0)]
+        self.assertIsNone(fewest(unsure)); self.assertIsNone(fewest([]))
+        a, b = s(50, 60), s(40, 60)
+        self.assertIs(fewest([*unsure, a, b]), a)      # à égalité, la plus ancienne garde le record
+        self.assertEqual(overall([unsure[3], a, b]), 45)                    # le DNF ne compte pas
+        self.assertEqual(average_moves([*unsure, a, s(40, 63)]), 61.5); self.assertIsNone(average_moves(unsure))
+        self.assertEqual(average_moves([s(9, 10), a, s(40, 63)], 2), 61.5); self.assertIsNone(average_moves([a], 5))
+        self.assertEqual(ranked([unsure[3], a, b, unsure[0]]), [b, a, unsure[0], unsure[3]])
 
 if __name__ == "__main__": unittest.main()

@@ -6,9 +6,9 @@ Chronomètre Linux pour Rubik's Cube connecté en Bluetooth. Il suit le cube en 
 
 ![Cubissimo en thème clair, avec le mélange suivi en direct](docs/capture-clair.png)
 
-| Thème sombre et vue à plat | Meilleur temps battu |
+| Thème sombre et vue à plat | Super vainqueur : record de temps et de coups |
 |---|---|
-| ![Thème sombre avec les six faces à plat](docs/capture-sombre.png) | ![Feu d'artifice après un record](docs/capture-record.png) |
+| ![Thème sombre avec les six faces à plat](docs/capture-sombre.png) | ![Annonce du super vainqueur et feu d'artifice](docs/capture-record.png) |
 
 ## Fonctions
 
@@ -17,10 +17,11 @@ Chronomètre Linux pour Rubik's Cube connecté en Bluetooth. Il suit le cube en 
 - Mélange proposé, suivi mouvement par mouvement sur le vrai cube
 - Score de mélange en direct : le chrono se débloque quand le cube est assez mélangé ([calcul](docs/MELANGE.md))
 - Arrêt du chrono au centième, au moment du dernier mouvement
-- Meilleur temps, moyennes de 5 et de 12, nombre de mouvements et vitesse
+- Meilleur temps, moyennes de toutes les parties, des 5 et des 15 dernières (temps et coups), nombre de mouvements et vitesse
+- Temps classés du meilleur au plus mauvais
 - Pénalités +2 et DNF, sessions personnelles, thèmes clair et sombre
 - Export des temps dans un fichier `.cub` ([format JSON](docs/FORMAT-CUB.md))
-- Feu d'artifice quand le meilleur temps est battu
+- Feu d'artifice quand le meilleur temps ou le record du moins de coups est battu, et **super vainqueur** quand les deux tombent dans la même partie
 
 ## Cubes compatibles
 
@@ -39,7 +40,7 @@ Télécharge un fichier depuis la page [Releases](https://github.com/MrP1xel/Cub
 Pour Ubuntu 24.04, Zorin OS 18, Debian 13 ou plus récent :
 
 ```bash
-sudo apt install ./cubissimo_1.2.1_amd64.deb
+sudo apt install ./cubissimo_1.3.0_amd64.deb
 ```
 
 Cubissimo apparaît ensuite dans le menu des applications. Pour le désinstaller : `sudo apt remove cubissimo`.
@@ -49,8 +50,8 @@ Cubissimo apparaît ensuite dans le menu des applications. Pour le désinstaller
 Sans installation, avec Python et GTK inclus. Il faut une distribution aussi récente qu'Ubuntu 24.04 (glibc 2.39) et BlueZ, le service Bluetooth de Linux.
 
 ```bash
-tar xzf cubissimo-1.2.1-linux-x86_64.tar.gz
-./cubissimo-1.2.1-linux-x86_64/cubissimo
+tar xzf cubissimo-1.3.0-linux-x86_64.tar.gz
+./cubissimo-1.3.0-linux-x86_64/cubissimo
 ```
 
 ## Utilisation
@@ -71,6 +72,9 @@ Tu peux tenir le cube comme tu veux : il reconnaît ses faces à la couleur de l
 
 ### Lire la liste des temps
 
+- **#6** : le numéro de la partie, dans l'ordre où tu les as jouées.
+- **Moins de coups** : la partie résolue avec le moins de mouvements. Celles avec une coupure, un arrêt à la main ou un DNF ne comptent pas, car leur total n'est pas sûr.
+- **Moyenne totale** : toutes les parties de la liste, sauf les DNF. Celles de 5 et de 15 portent sur les dernières parties et laissent de côté le meilleur et le plus mauvais temps. En dessous, la moyenne des coups.
 - **≈** : la fin a été vue après une coupure, le vrai temps est un peu plus court.
 - **75+** : une coupure a eu lieu, il manque des mouvements dans le total.
 
@@ -134,7 +138,7 @@ python3 tests/test_interface.py
 ### Publier une version
 
 1. Change `VERSION` dans `src/cubissimo.py` (même numéro que la version Android) et les noms de fichiers dans ce README.
-2. Écris les nouveautés dans `docs/notes/`, par exemple `v1.2.2.md`.
+2. Écris les nouveautés dans `docs/notes/`, par exemple `v1.3.1.md`.
 3. Envoie le tout sur la branche `main`.
 
 GitHub Actions lance les tests et compile les deux versions. Si aucune release ne porte ce numéro, il crée le tag et publie. Les autres changements ne publient rien.

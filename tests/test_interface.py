@@ -16,6 +16,14 @@ def solve(t, m, d=now, **k): return dict(date=d.isoformat(timespec="seconds"), t
     ((61.2, 88), (58.31, 71), (55.4, 69), (49.05, 62), (52.8, 66), (41.87, 55), (47.3, 61))]))
 SP, resets, code = Gdk.KEY_space, [], 1
 
+def texts(widget):
+    """Tous les textes affichés dans un élément, dans l'ordre."""
+    found, child = [widget.get_label()] if isinstance(widget, Gtk.Label) else [], widget.get_first_child()
+    while child:
+        found += texts(child)
+        child = child.get_next_sibling()
+    return found
+
 def steps(a):
     s = Session(tmp); w = c.Window(a, s, lambda: resets.append(1)); w.present(); ev = w.on_event
     space = lambda: (w.on_key(None, SP), w.on_key_released(None, SP))[0]
@@ -73,6 +81,9 @@ def steps(a):
     w.export_to(str(tmp / "essai"), w.view, []); assert len(json.loads((tmp / "essai.cub").read_text())["resolutions"]) == 7
     w.export_to("/nulle/part.cub", w.view, []); yield 500
     shot("7_export")
+    assert [texts(r)[0] for r in w.times] == ["#6 · 41,87", "#7 · 47,30", "#4 · 49,05", "#5 · 52,80", "#3 · 55,40", "#2 · 58,31", "#1 · 1:01,20"]
+    assert [[t for t in texts(r) if t in ("MEILLEUR", "Moins de coups", "Dernière partie")] for r in w.times][:3] == [
+        ["MEILLEUR", "Moins de coups"], ["Dernière partie"], []]
     w.show_session("Hier"); assert len(w.visible_solves()) == 1
     yield from mix()
     assert space() and s.running and "en cours" in w.verdict.get_label()
@@ -80,16 +91,21 @@ def steps(a):
     space(); import time; s.started = time.monotonic() - 47.32
     yield 300
     shot("3_chrono"); unmix(time.monotonic()); assert not s.running and not w.can_start and w.mix.score == 0 and w.view == "Aujourd'hui"
-    assert not w.fireworks.get_visible()                      # 47 s ne bat pas 41,87
+    assert w.fireworks.get_visible() and "COUPS : 20 MOUV" in w.state_label.get_label()   # 47 s ne bat pas 41,87, mais 20 coups battent 55
+    assert w.stats[1][1].get_label() == "20" and w.stats[1][2].get_label().endswith(" #8")
+    assert w.stats[3][1].get_label() == c.fmt(sum(x["temps"] for x in w.visible_solves()) / 8) and w.stats[5][1].get_label() == "–"
+    assert [x.get_label() for x in w.average_moves] == ["61,5 coups", "52,8 coups", "– coups"] and not w.champion.get_reveal_child()
+    yield 1900
+    shot("6_coups")
     assert not s.solves[-1]["manuel"] and len(w.visible_solves()) == 8
     s.delete(s.solves[-1])
     yield from mix()
     space(); s.started = time.monotonic() - 38.5; unmix(time.monotonic())
-    assert w.fireworks.get_visible() and "BRAVO" in w.state_label.get_label()
+    assert w.fireworks.get_visible() and "SUPER VAINQUEUR" in w.state_label.get_label() and w.champion.get_reveal_child()
     yield 1900
     shot("6_record")
     yield from mix()
-    space(); assert s.running and not w.fireworks.get_visible(); w.on_cancel(); unmix(0)
+    space(); assert s.running and not w.fireworks.get_visible() and not w.champion.get_reveal_child(); w.on_cancel(); unmix(0)
     s.delete(s.solves[-1]); s.last = None
     w.add_session("  Soir "); assert w.view == s.name == "Soir" and not w.visible_solves()
     yield from mix()
