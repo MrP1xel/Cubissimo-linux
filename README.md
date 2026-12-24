@@ -39,7 +39,7 @@ Télécharge un fichier depuis la page [Releases](https://github.com/MrP1xel/Cub
 Pour Ubuntu 24.04, Zorin OS 18, Debian 13 ou plus récent :
 
 ```bash
-sudo apt install ./cubissimo_1.1.0_amd64.deb
+sudo apt install ./cubissimo_1.1.1_amd64.deb
 ```
 
 Cubissimo apparaît ensuite dans le menu des applications. Pour le désinstaller : `sudo apt remove cubissimo`.
@@ -49,8 +49,8 @@ Cubissimo apparaît ensuite dans le menu des applications. Pour le désinstaller
 Sans installation, avec Python et GTK inclus. Il faut une distribution aussi récente qu'Ubuntu 24.04 (glibc 2.39) et BlueZ, le service Bluetooth de Linux.
 
 ```bash
-tar xzf cubissimo-1.1.0-linux-x86_64.tar.gz
-./cubissimo-1.1.0-linux-x86_64/cubissimo
+tar xzf cubissimo-1.1.1-linux-x86_64.tar.gz
+./cubissimo-1.1.1-linux-x86_64/cubissimo
 ```
 
 ## Utilisation

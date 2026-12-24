@@ -1,0 +1,6 @@
+# Vraie partie du 24/12/2026. Pendant la coupure, le cube a redémarré sur l'état résolu ; un mouvement est perdu (D),
+# et les 9 suivants ne sont connus que par l'état lu à la reconnexion.
+melange L L' R' B F U R' U B' L B' D L R' R' B F R
+avant F D' L' U' F U L D' D' D' F' U' R U D' L' U' F U R D' D' D' B' U' L U D' D' R R D' R D R' D' R D R' D' R D R' D' D' L D L' D' L D L' D' L D L' D' L D L' D' L D L' D' B D B' D' B D B' D' B D B' D' B D B' D' B D B' D' D D B D B' D' L' D' L D D' D' D' R' D' R D F
+etat UUUUUURRRDRRDRDLRRFFFFFFLRFDDUDDBDFDLLULLUFBBBBBLBBBLL
+apres D' D' D' F' D' F D L D L' D' B R D R' D' R D R' D' B' L D L' D L D' D' L' D F D F' D F D' D' F' D D R D' L' D R' D' L F U F' U' F U F' U' F U F' U' F U F' U' D D F U F' U' F U F' U' F U F' U' F U F' U' D F U F' U' F U F' U' F U F' U' F U F' U' D
