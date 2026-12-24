@@ -32,9 +32,9 @@ Dans l'état, chaque face donne son centre puis ses 8 facettes en tournant dans 
 
 ## Coupures
 
-Avec une pile faible, le cube s'éteint un instant pendant qu'on le tourne. À son retour :
+Avec une pile faible, et parfois avec une bonne pile, le cube s'éteint un instant pendant qu'on le tourne. À son retour :
 
-- il recharge un **ancien état mémorisé**, toujours le même, au lieu de l'état réel ;
+- il recharge un **ancien état mémorisé** au lieu de l'état réel : toujours le même dans une partie observée, l'état résolu dans une autre ;
 - il compte ensuite correctement les mouvements, même avant la reconnexion ;
 - les mouvements faits pendant l'extinction sont perdus.
 
@@ -50,4 +50,8 @@ K₀ · X₁ · K₁ · … · Xₙ · Kₙ = identité
 
 Un cube 3×3 a environ 4 × 10¹⁹ états : une coïncidence est donc très improbable. Près d'une coupure, plusieurs explications restent pourtant possibles. La recherche attend donc 8 mouvements après la reconnexion.
 
+Si le cube a fait plus de 6 mouvements avant le retour de la liaison, son état ne permet plus de savoir s'il a redémarré, ni d'où il est reparti. Le programme suit alors plusieurs explications à la fois : redémarrage sur l'état mémorisé, redémarrage sur l'état résolu, redémarrage sur un état inconnu, ou simple coupure de la liaison sans redémarrage. La première qui mène à un cube résolu arrête le chrono.
+
 `tests/partie_reelle.log` contient une vraie partie avec 8 coupures. Cette version recevait encore les notifications en double après chaque reconnexion : les répétitions qu'on y voit viennent de là, et le test les retire.
+
+`tests/partie_redemarrage.txt` contient les mouvements d'une autre vraie partie, avec une seule coupure mais 9 mouvements avant le retour de la liaison.

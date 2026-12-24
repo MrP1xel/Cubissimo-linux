@@ -5,6 +5,10 @@ Constat (tests/partie_reelle.log) : quand le cube perd son alimentation, il red�
 différences entre deux lectures restent justes. Entre deux morceaux connus il manque seulement les
 mouvements faits pendant l'extinction ; s'il y en a peu, on les déduit : le cube est résolu
 si un petit nombre de mouvements manquants explique exactement une fin résolue.
+
+Si le cube a beaucoup tourné avant le retour de la liaison (tests/partie_redemarrage.txt), son état ne dit plus d'où
+il est reparti, ni même s'il s'est éteint. On suit alors toutes les explications possibles : une seule peut mener à
+un cube résolu.
 """
 from collections import defaultdict
 
@@ -103,30 +107,58 @@ def _products(known):
     return np.concatenate(levels)
 
 
-class Tracker:
+class Track:
+    """Une explication possible des coupures : des morceaux connus, séparés par des trous."""
+
     MIN_MOVES = 8             # trop près d'une coupure, plusieurs explications seraient possibles
 
+    def __init__(self, closed, anchor, doubt=0, wait=0):
+        self.closed = closed
+        self.anchor = anchor      # état annoncé au début du morceau en cours
+        self.current = IDENTITY
+        self.doubt = doubt        # 0 = l'explication la plus probable
+        self.wait = self.MIN_MOVES if closed else wait      # mouvements à voir avant de conclure
+        self.count = 0
+        if closed:
+            half = (len(closed) + 1) // 2
+            # closed[0]·X·closed[1]·X … X = current⁻¹ ; on coupe le produit en deux moitiés comparables
+            tail = [inv(p) for p in reversed(closed[half:])]
+            self.left = np.sort(_hash(_products(closed[:half] + [IDENTITY])))
+            self.right = _products([IDENTITY] + tail + [IDENTITY])
+
+    def move(self, m):
+        self.current = mul(self.current, m)
+        self.count += 1
+
+    def read(self, raw):
+        self.current = mul(inv(self.anchor), raw)
+
+    def solved(self):
+        if self.count < self.wait:
+            return False
+        if not self.closed:
+            return self.current == IDENTITY
+        h = _hash(np.array(inv(self.current), np.uint8)[self.right])
+        i = np.minimum(np.searchsorted(self.left, h), len(self.left) - 1)
+        return bool((self.left[i] == h).any())
+
+
+class Tracker:
     def __init__(self):
         self.last_raw = None      # dernier état annoncé par le cube, mouvements compris
         self.boot = None          # état que le cube recharge quand il redémarre
         self.restarts = []        # états déjà lus après un redémarrage, tous proches les uns des autres
         self.fresh = True         # la prochaine lecture est la première d'une connexion
-        self.calibrate(None)
+        self.tracks = []          # explications possibles, la plus probable d'abord
 
     def calibrate(self, raw):
         """raw = état annoncé par le cube alors qu'il est réellement résolu."""
-        self.closed = []          # morceaux connus, séparés par des trous
-        self.anchor = raw         # état annoncé au début du morceau en cours
-        self.prefix = IDENTITY    # mouvements du morceau en cours antérieurs à anchor
-        self.current = IDENTITY
-        self.count = 0
-        self.left = self.right = None
-        if raw is not None:
-            self.last_raw = raw
+        self.tracks = [Track([], raw)]
+        self.last_raw = raw
 
     @property
     def gaps(self):
-        return len(self.closed)
+        return len(self.tracks[0].closed) if self.tracks else 0
 
     def disconnected(self):
         self.fresh = True
@@ -136,49 +168,53 @@ class Tracker:
             return                # l'état lu juste après la connexion inclura ce mouvement
         m = MOVES[name]
         self.last_raw = mul(self.last_raw, m)
-        self.current = mul(self.current, m)
-        self.count += 1
+        for track in self.tracks:
+            track.move(m)
 
     def read(self, state):
         raw = to_perm(state)
-        if self.anchor is None:                       # jamais calibré : on croit le cube
+        if not self.tracks:                           # jamais calibré : on croit le cube
             self.calibrate(IDENTITY)
             self.boot = raw
-        elif self.fresh and raw != self.last_raw and (
-                any(near(k, raw) for k in [self.boot, *self.restarts]) or not near(self.last_raw, raw)):
-            # Proche de l'état de redémarrage : dans le doute, on suppose qu'il a redémarré.
-            self._gap(raw)
-        self.current = mul(self.prefix, mul(inv(self.anchor), raw))
+        elif self.fresh and raw != self.last_raw:
+            self._reconnected(raw)
+        for track in self.tracks:
+            track.read(raw)
         self.last_raw = raw
         self.fresh = False
 
-    def _gap(self, raw):
-        """Le cube a redémarré : on ouvre un nouveau morceau après un trou."""
-        self.closed.append(self.current)
+    def _reconnected(self, raw):
+        """Le cube a-t-il redémarré ? Si oui, un nouveau morceau commence après un trou."""
+        at_boot, following = near(self.boot, raw), near(self.last_raw, raw)
+        seen = any(near(k, raw) for k in self.restarts)
+        if following and not at_boot and not seen:
+            return
         self.restarts = [*self.restarts, raw][-4:]
-        start = next((k for k in (self.boot, IDENTITY) if k is not None and near(k, raw)), raw)
-        self.anchor, self.prefix, self.count = start, IDENTITY, 0
-        half = (len(self.closed) + 1) // 2
-        # closed[0]·X·closed[1]·X … X = current⁻¹ ; on coupe le produit en deux moitiés comparables
-        left = _products(self.closed[:half] + [IDENTITY])
-        tail = [inv(p) for p in reversed(self.closed[half:])]
-        self.left = np.sort(_hash(left))
-        self.right = _products([IDENTITY] + tail + [IDENTITY]) if tail else _products([IDENTITY, IDENTITY])
+        starts = list(dict.fromkeys([self.boot, IDENTITY]))
+        first = next((k for k in starts if near(k, raw)), raw if seen else self.boot)
+        ways = {first: 0}                             # point de départ du cube -> doute
+        if not at_boot and (following or not seen):   # le cube a trop tourné pour en être sûr
+            for start, doubt in [(k, 1) for k in starts] + [(raw, 2)]:
+                ways.setdefault(start, doubt)
+        tracks = []
+        for t in self.tracks:
+            tracks += [Track(t.closed + [t.current], start, doubt=t.doubt + doubt) for start, doubt in ways.items()]
+            if len(ways) > 1:
+                # Simple coupure de la liaison. Un cube redémarré sur l'état résolu ne doit pas arrêter le chrono.
+                t.doubt += 1
+                t.count, t.wait = 0, Track.MIN_MOVES if t.closed or near(IDENTITY, raw) else 0
+                tracks.append(t)
+        tracks.sort(key=lambda t: t.doubt)
+        # Au-delà, les recherches ralentiraient l'application.
+        self.tracks = tracks[:8 if len(tracks[0].closed) < 5 else 3]
 
     @property
     def state(self):
         """Meilleure estimation, exacte tant qu'aucun mouvement n'a été perdu."""
         p = IDENTITY
-        for k in self.closed + [self.current]:
+        for k in self.tracks[0].closed + [self.tracks[0].current]:
             p = mul(p, k)
         return to_state(p)
 
     def solved(self):
-        if not self.closed:
-            return self.current == IDENTITY
-        if self.count < self.MIN_MOVES:
-            return False
-        rows = np.array(inv(self.current), np.uint8)[self.right]
-        h = _hash(rows)
-        i = np.minimum(np.searchsorted(self.left, h), len(self.left) - 1)
-        return bool((self.left[i] == h).any())
+        return any(track.solved() for track in self.tracks)

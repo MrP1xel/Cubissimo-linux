@@ -23,7 +23,7 @@ from mix import ORANGE, UNLOCK, Estimator, Mix  # noqa: E402
 from scramble import Scramble  # noqa: E402
 from session import DATA, Session, average, best, export, fmt, value  # noqa: E402
 
-VERSION = "1.1.0"
+VERSION = "1.1.1"
 ICONS = Path(__file__).parent / "icons"
 APP_ID = "io.github.MrP1xel.Cubissimo"
 log = logging.getLogger("cube.ui")

@@ -107,6 +107,43 @@ class Tests(unittest.TestCase):
         for i, m in enumerate(sol[6:]): self.assertTrue(s.running); s.on_move(m, 111 + i)
         self.assertFalse(s.running)
         self.assertEqual((s.solves[-1]["temps"], s.solves[-1]["approximatif"], s.solves[-1]["coupure"]), (20, False, True))
+    def test_redemarrage_puis_nombreux_mouvements(self):
+        """Vraie partie : 9 mouvements entre le redémarrage du cube et le retour de la liaison."""
+        lines = (Path(__file__).parent / "partie_redemarrage.txt").read_text().splitlines()
+        game = dict(line.split(" ", 1) for line in lines if line[0] != "#")
+        for first in (cube.SOLVED, self.old):          # l'état de redémarrage est connu, ou non
+            self.s = Session(self.tmp.name); self.s.set_connected(True)
+            self.s.on_state(first, 0); self.s.on_state(cube.SOLVED, 0); self.s.calibrate()
+            self.scramble(game["melange"].split()); self.assertTrue(self.s.go(100))
+            for m in game["avant"].split(): self.s.on_move(m, 101)
+            self.s.set_connected(False); self.s.set_connected(True); self.s.on_state(game["etat"], 110)
+            for m in game["apres"].split(): self.assertTrue(self.s.running); self.s.on_move(m, 120)
+            self.assertFalse(self.s.running)
+            r = self.s.solves[-1]; self.assertEqual((r["temps"], r["manuel"], r["approximatif"], r["coupure"]), (20, False, False, True))
+    def test_longue_coupure_de_liaison(self):
+        """Le cube ne s'est pas éteint : il a compté tous les mouvements."""
+        for hidden in (9, 25, 40):
+            self.s.calibrate(); sol = self.scramble(scramble.generate(40)); self.s.go(100); self.s.set_connected(False)
+            st = self.s.state
+            for m in sol[:hidden]: st = cube.apply_move(st, m)
+            self.s.set_connected(True); self.s.on_state(st, 110)
+            for m in sol[hidden:]: self.assertTrue(self.s.running); self.s.on_move(m, 111)
+            # Terminé pendant la coupure : un cube redémarré sur l'état résolu donnerait la même lecture.
+            self.assertEqual(self.s.running, hidden == 40); self.s.cancel()
+    def test_plusieurs_longues_coupures(self):
+        """À chaque fois : un mouvement perdu, puis 9 autres avant le retour de la liaison."""
+        for cuts in (1, 2, 3):
+            self.s.calibrate(); sol = self.scramble(scramble.generate(80)); self.s.go(100)
+            st = self.s.state
+            for i, m in enumerate(sol):
+                self.assertTrue(self.s.running, (cuts, i))
+                cut, step = divmod(i, 20)
+                if cut < cuts and step >= 10:
+                    if step == 10: self.s.set_connected(False); st = self.old; continue
+                    st = cube.apply_move(st, m)
+                    if step == 19: self.s.set_connected(True); self.s.on_state(st, 110)
+                else: st = cube.apply_move(st, m); self.s.on_move(m, 111)
+            self.assertFalse(self.s.running, cuts)
     def test_redemarrage_sur_etat_resolu(self):
         """Si le cube redémarre en se croyant résolu, le chrono ne doit pas s'arrêter."""
         self.s = Session(self.tmp.name); self.s.set_connected(True); self.s.on_state(cube.SOLVED, 0)

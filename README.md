@@ -39,7 +39,7 @@ Télécharge un fichier depuis la page [Releases](https://github.com/MrP1xel/Cub
 Pour Ubuntu 24.04, Zorin OS 18, Debian 13 ou plus récent :
 
 ```bash
-sudo apt install ./cubissimo_1.1.0_amd64.deb
+sudo apt install ./cubissimo_1.1.1_amd64.deb
 ```
 
 Cubissimo apparaît ensuite dans le menu des applications. Pour le désinstaller : `sudo apt remove cubissimo`.
@@ -49,8 +49,8 @@ Cubissimo apparaît ensuite dans le menu des applications. Pour le désinstaller
 Sans installation, avec Python et GTK inclus. Il faut une distribution aussi récente qu'Ubuntu 24.04 (glibc 2.39) et BlueZ, le service Bluetooth de Linux.
 
 ```bash
-tar xzf cubissimo-1.1.0-linux-x86_64.tar.gz
-./cubissimo-1.1.0-linux-x86_64/cubissimo
+tar xzf cubissimo-1.1.1-linux-x86_64.tar.gz
+./cubissimo-1.1.1-linux-x86_64/cubissimo
 ```
 
 ## Utilisation
@@ -80,7 +80,7 @@ Tu peux tenir le cube comme tu veux : il reconnaît ses faces à la couleur de l
 
 **Le cube se déconnecte sans arrêt.** Change sa pile. Quand elle est faible, le cube s'éteint un instant pendant qu'on le tourne. Cubissimo prévient à partir de 30 %.
 
-**Le chrono ne s'arrête pas seul.** Appuie sur Espace. Après une coupure, l'application déduit jusqu'à 6 mouvements manquants environ. Au-delà, ou si la coupure tombe dans les 8 derniers mouvements, elle ne peut pas savoir que le cube est résolu.
+**Le chrono ne s'arrête pas seul.** Appuie sur Espace. Après une coupure, Cubissimo retrouve normalement la fin, même si tu as continué à tourner. Il n'y arrive pas si la coupure tombe dans les 8 derniers mouvements, ou si le cube a manqué plus de 6 mouvements environ pendant qu'il était éteint.
 
 **L'image ne correspond plus au cube.** Résous-le, puis clique sur **Mon cube est résolu**.
 
