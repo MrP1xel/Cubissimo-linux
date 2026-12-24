@@ -3,6 +3,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parents[1] / "src"))
 import cube
 import scramble
+import mix, solver
 from session import Session, average, best, export, fmt
 
 def inverse(m): return m[0] + {"": "'", "'": "", "2": "2"}[m[1:]]
@@ -122,6 +123,55 @@ class Tests(unittest.TestCase):
         s = scramble.Scramble(["R", "U2", "F'"]); st = cube.SOLVED; seen = []
         for m in ("R", "U", "U", "L", "L'", "F'"): st = cube.apply_move(st, m); s.follow(st); seen.append((s.done, s.off))
         self.assertEqual(seen, [(1, False), (1, False), (2, False), (2, True), (2, False), (3, False)])
+    def test_distance(self):
+        """Exacte jusqu'à 10 mouvements, jamais plus longue que le mélange, et longue pour un vrai mélange."""
+        s = solver.Solver()
+        self.assertEqual(s.counts, [1, 19, 262, 3502, 46741, 621649])      # nombres connus d'états à n mouvements
+        for moves, d in (("", 0), ("R", 1), ("R L R", 2), ("R U R' U'", 4), ("R2 L2 U2 D2 F2 B2", 6),
+                         ("U R2 F L' D B2 U' R", 8), ("U R2 F L' D B2 U' R F'", 9), ("U R2 F L' D B2 U' R F' L", 10)):
+            self.assertEqual(s.distance(self.after(moves.split())), d, moves)
+        loop = "R U R' U'".split() * 7                                     # 28 mouvements, mais l'ordre est 6
+        self.assertEqual(s.distance(self.after(loop)), 4)
+        superflip = "U R2 F B R B2 R U2 L B2 R U' D' R2 F R' L B2 U2 F2".split()   # à 20 mouvements, le maximum
+        self.assertEqual(s.distance(self.after(superflip)), solver.FAR)
+        for n in (11, 14, 20):
+            for _ in range(3):
+                state = self.after(scramble.generate(n)); d = s.distance(state, n); self.assertLessEqual(d, n)
+                self.assertGreaterEqual(d, min(n, 11) - 3)
+    def after(self, moves):
+        state = cube.SOLVED
+        for m in moves: state = cube.apply_move(state, m)
+        return state
+    def test_mouvements_effectifs(self):
+        for moves, count in (("R R'", 0), ("R R", 1), ("R R R R", 0), ("R L R'", 1), ("R L R L", 2), ("R U R'", 3),
+                             ("R U U' R'", 0), ("U D2 U2 D2", 1), ("R2 R", 1)):
+            m, state = mix.Mix(), cube.SOLVED
+            for x in moves.split(): state = cube.apply_move(state, x); m.follow(state, x)
+            self.assertEqual(len(m.turns), count, moves)
+    def test_score(self):
+        self.assertEqual(mix.score(cube.SOLVED, 0, 0), 0)
+        s = solver.Solver(); totals = {8: [], 12: [], 20: []}
+        for n, out in totals.items():
+            for _ in range(8): state = self.after(scramble.generate(n)); out.append(mix.score(state, s.distance(state, n), n))
+        self.assertTrue(all(x <= 49 for x in totals[8]), totals)           # l'air mélangé, mais 8 mouvements suffisent
+        self.assertTrue(all(x < 75 for x in totals[12]), totals)
+        self.assertTrue(all(x >= 75 for x in totals[20]), totals)
+        self.assertEqual(mix.score(self.after(scramble.generate(30)), 11, 30), 49)
+    def test_verrou(self):
+        """Débloqué à 75, rebloqué sous 70, et jamais sur une valeur provisoire ou périmée."""
+        m, state = mix.Mix(), cube.SOLVED
+        for x in "U R2 F L' D B2 U' R F' L D2 B' U R' F2 D' L B".split():
+            state = cube.apply_move(state, x); self.assertTrue(m.follow(state, x)); self.assertFalse(m.unlocked)
+            self.assertLess(m.score, 75)
+        self.assertFalse(m.rate(cube.SOLVED, 17)); self.assertFalse(m.unlocked)
+        self.assertTrue(m.rate(state, 17)); self.assertFalse(m.rate(state, 17))      # une seule animation
+        real, values = mix.score, iter((74, 70, 69, 74, 75)); mix.score = lambda *_: next(values)
+        try: seen = [(m.rate(state, 17), m.unlocked) for _ in range(5)]
+        finally: mix.score = real
+        self.assertEqual(seen, [(False, True), (False, True), (False, False), (False, False), (True, True)])
+        m.follow(cube.apply_move(cube.apply_move(state, "R"), "U")); self.assertFalse(m.complete)   # vu après une coupure
+        self.assertEqual(m.limit, mix.FAR)
+        m.follow(cube.SOLVED); self.assertEqual((m.score, m.unlocked, m.turns), (0, False, []))
     def test_export(self):
         base = dict(date="2026-12-23T15:00:00", mouvements=60, approximatif=False, manuel=True, coupure=True)
         solves = [dict(base, temps=t) for t in (50.0, 40.12, 45.0, 60.0, 55.0)]

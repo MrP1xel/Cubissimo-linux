@@ -18,10 +18,12 @@ from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
 
 import cube  # noqa: E402
 from fireworks import Fireworks  # noqa: E402
+from gauge import Gauge, Ring, rgb  # noqa: E402
+from mix import ORANGE, UNLOCK, Estimator, Mix  # noqa: E402
 from scramble import Scramble  # noqa: E402
 from session import DATA, Session, average, best, export, fmt, value  # noqa: E402
 
-VERSION = "1.0.1"
+VERSION = "1.1.0"
 ICONS = Path(__file__).parent / "icons"
 APP_ID = "io.github.MrP1xel.Cubissimo"
 log = logging.getLogger("cube.ui")
@@ -30,10 +32,12 @@ COLORS = {"U": (1.0, 1.0, 1.0), "D": (1.0, 0.84, 0.0), "F": (0.16, 0.78, 0.25),
 UNKNOWN = (0.62, 0.63, 0.66)
 LIGHT = dict(bg="#f6f5f4", bar="#ebebeb", side="#efefef", card="#ffffff", line="#d8d8d8", text="#1c1c1e",
              dim="#5f6673", accent="#2f7fe0", accent_h="#2670cc", select="#dbe9ff", hover="#e4e4e6",
-             good="#147a34", good_bg="#e6f5ea", on_good="#ffffff", bad="#b3261e")
+             good="#147a34", good_bg="#e6f5ea", on_good="#ffffff", bad="#b3261e",
+             warn="#a85400", warn_bar="#e67e00", bad_bar="#d93025", good_bar="#1e9e4a")
 DARK = dict(bg="#1b1c20", bar="#25262b", side="#212226", card="#292a30", line="#3d3f47", text="#f3f3f5",
             dim="#a9afbb", accent="#2f7fe0", accent_h="#4a92ea", select="#24406a", hover="#34363d",
-            good="#63d488", good_bg="#1d3a28", on_good="#10231a", bad="#ff8a80")
+            good="#63d488", good_bg="#1d3a28", on_good="#10231a", bad="#ff8a80",
+            warn="#ffb454", warn_bar="#f59a23", bad_bar="#f0635a", good_bar="#3fbf6b")
 CSS = """
 window.cc { background: $bg; color: $text; }
 .cc headerbar { background: $bar; color: $text; border-bottom: 1px solid $line; box-shadow: none; min-height: 54px; }
@@ -46,7 +50,15 @@ window.cc { background: $bg; color: $text; }
 .cc .cote row:hover { background: $hover; }
 .cc .cote row:selected { background: $select; font-weight: 700; }
 .cc .carte { background: $card; border: 1px solid $line; border-radius: 12px; }
-.cc button.b { background: $card; color: $text; border: 1px solid $line; border-radius: 9px; font-weight: 700;
+.cc .direct { transition: border-color 600ms ease-out, box-shadow 600ms ease-out; }
+.cc .direct.pret { border-color: $good_bar; box-shadow: 0 0 0 3px $good_bar; }
+.cc .coche { background: $good_bar; color: #ffffff; border-radius: 99px; min-width: 40px; min-height: 40px; }
+.cc .verdict { font-size: 13px; }
+.cc .score { font-size: 25px; font-weight: 800; font-feature-settings: "tnum"; }
+.cc .rouge { color: $bad; }
+.cc .orange { color: $warn; }
+.cc .vert { color: $good; }
+.cc button.b { transition: background 300ms, opacity 300ms; background: $card; color: $text; border: 1px solid $line; border-radius: 9px; font-weight: 700;
   padding: 8px 16px; box-shadow: none; }
 .cc button.b:hover { background: $hover; }
 .cc button.b.principal, .cc button.b:checked { background: $accent; border-color: $accent; color: #ffffff; }
@@ -179,6 +191,9 @@ class Window(Adw.ApplicationWindow):
         self.held = False            # barre espace maintenue : sa répétition ne compte pas
         self.view = FIXED[0]
         self.scramble = Scramble()
+        self.mix = Mix()
+        self.estimator = Estimator(lambda *result: GLib.idle_add(self.on_distance, *result))
+        self.estimator.start()
         self.css = Gtk.CssProvider()
         # Au-dessus d'un éventuel thème GTK personnalisé, sinon ses couleurs se mélangent aux nôtres.
         Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), self.css, 900)
@@ -262,15 +277,26 @@ class Window(Adw.ApplicationWindow):
 
     def _right(self):
         self.area = Gtk.DrawingArea(content_height=230, hexpand=True, accessible_role=Gtk.AccessibleRole.IMG)
-        self.area.update_property([Gtk.AccessibleProperty.LABEL], ["État actuel du cube"])
+        self.area.update_property([Gtk.AccessibleProperty.LABEL], ["État actuel du cube, blanc en haut, vert devant, rouge à droite"])
         self.area.set_draw_func(self.draw)
         self.view_3d = Gtk.ToggleButton(label="Vue 3D", active=True, css_classes=["b"])
         self.view_net = Gtk.ToggleButton(label="Patron", group=self.view_3d, css_classes=["b"])
         self.view_3d.connect("toggled", lambda *_: self.area.queue_draw())
-        cube_card = box(label("CUBE EN DIRECT", "titre", xalign=0),
-                        box(self.view_3d, self.view_net, vertical=False, spacing=8, halign=Gtk.Align.CENTER),
-                        self.area, label("Blanc en haut, vert devant, rouge à droite", "discret"),
-                        spacing=8, **margins(16))
+        self.verdict = label("", "verdict", xalign=0)
+        self.percent = label("", "score", valign=Gtk.Align.END)
+        self.gauge = Gauge(UNLOCK)
+        meter = box(box(box(label("MÉLANGE", "titre", xalign=0), self.verdict, hexpand=True), self.percent, vertical=False),
+                    self.gauge, spacing=4)
+        self.ring = Ring(self.area)
+        self.check = Gtk.Revealer(child=Gtk.Image(icon_name="object-select-symbolic", pixel_size=24, css_classes=["coche"]),
+                                  transition_type=Gtk.RevealerTransitionType.CROSSFADE, transition_duration=600,
+                                  halign=Gtk.Align.END, valign=Gtk.Align.START, can_target=False, **margins(16))
+        self.cube_card = Gtk.Overlay(css_classes=["carte", "direct"], child=box(
+            label("CUBE EN DIRECT", "titre", xalign=0),
+            box(self.view_3d, self.view_net, vertical=False, spacing=8, halign=Gtk.Align.CENTER),
+            self.area, meter, spacing=8, **margins(16)))
+        self.cube_card.add_overlay(self.ring)
+        self.cube_card.add_overlay(self.check)
         self.times = Gtk.ListBox(css_classes=["temps"], selection_mode=Gtk.SelectionMode.NONE)
         self.times.set_placeholder(label("Aucun temps dans cette session", "discret", margin_top=24))
         self.times_title = label("", "titre", xalign=0)
@@ -278,7 +304,7 @@ class Window(Adw.ApplicationWindow):
         times_card = box(self.times_title, head,
                          Gtk.ScrolledWindow(child=self.times, vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER),
                          spacing=6, **margins(16))
-        return box(box(cube_card, css_classes=["carte"]), box(times_card, css_classes=["carte"], vexpand=True),
+        return box(self.cube_card, box(times_card, css_classes=["carte"], vexpand=True),
                    spacing=16, width_request=420, hexpand=False, margin_top=24, margin_bottom=24, margin_end=24)
 
     @staticmethod
@@ -300,11 +326,15 @@ class Window(Adw.ApplicationWindow):
         Adw.StyleManager.get_default().set_color_scheme(
             Adw.ColorScheme.FORCE_DARK if dark else Adw.ColorScheme.FORCE_LIGHT)
         css = CSS
-        for name, color in sorted((DARK if dark else LIGHT).items(), key=lambda kv: -len(kv[0])):
+        for name, color in sorted(self.colors.items(), key=lambda kv: -len(kv[0])):
             css = css.replace("$" + name, color)
         self.css.load_from_string(css)
         self.theme_button.set_label("Clair" if dark else "Sombre")
         self.logo.set_from_file(str(ICONS / f"cubissimo-{'sombre' if dark else 'clair'}.svg"))
+
+    @property
+    def colors(self):
+        return DARK if self.settings.dark else LIGHT
 
     def toggle_theme(self):
         self.settings.dark = not self.settings.dark
@@ -432,13 +462,33 @@ class Window(Adw.ApplicationWindow):
     def on_main(self):
         if self.session.running:
             self.on_solved()
-        elif self.session.go():
+        elif self.can_start and self.session.go():
             log.info("GO")
             self.fireworks.stop()
             self.refresh()
 
+    @property
+    def can_start(self):
+        """Le chrono reste bloqué tant que le cube n'est pas assez mélangé."""
+        return self.session.can_go and self.mix.unlocked
+
+    def follow_mix(self, move=None):
+        """Met à jour le score. Pendant le chrono, il garde sa valeur de départ."""
+        s = self.session
+        if not s.calibrated or s.state is None:
+            self.mix.reset()
+        elif not s.running and self.mix.follow(s.state, move):
+            self.estimator.ask(self.mix.state, self.mix.limit)
+
+    def on_distance(self, state, distance):
+        if not self.session.running and self.mix.rate(state, distance) and self.can_start:
+            self.ring.play(rgb(self.colors["good_bar"]))
+        self.refresh()
+        return GLib.SOURCE_REMOVE
+
     def on_cancel(self):
         self.session.cancel()
+        self.follow_mix()
         self.refresh()
 
     def on_solved(self):
@@ -451,6 +501,7 @@ class Window(Adw.ApplicationWindow):
         else:
             s.elapsed, s.last = 0.0, None
         self.ask_reset()
+        self.follow_mix()
         self.refresh()
 
     def ask_reset(self):
@@ -504,6 +555,7 @@ class Window(Adw.ApplicationWindow):
                 s.calibrate()
         if len(s.solves) != count:
             self.after_solve()
+        self.follow_mix(value_ if name == "move" else None)
         if name != "state" or s.state != before or s.calibrated:
             self.refresh()
         return GLib.SOURCE_REMOVE
@@ -536,12 +588,12 @@ class Window(Adw.ApplicationWindow):
             return "Lecture de l'état du cube…", False
         if not s.calibrated:
             return "Résous le cube, puis clique sur « Mon cube est résolu »", False
+        if s.can_go and not self.mix.unlocked:
+            return "Continue à mélanger pour débloquer le chrono", False
         if s.can_go:
             if s.tracker.gaps:
                 return "PRÊT — BARRE ESPACE POUR DÉMARRER\nLe cube s'est éteint, l'affichage peut être décalé", True
-            if self.scramble.off or self.scramble.done == len(self.scramble.moves):
-                return "PRÊT — BARRE ESPACE POUR DÉMARRER", True
-            return "Suis le mélange, ou mélange à ta façon", False
+            return "PRÊT — BARRE ESPACE POUR DÉMARRER", True
         if s.last and s.last is self.record:
             return "BRAVO — NOUVEAU MEILLEUR TEMPS !", True
         if s.last:
@@ -551,7 +603,7 @@ class Window(Adw.ApplicationWindow):
 
     def scramble_markup(self):
         s, sc = self.session, self.scramble
-        colors = DARK if self.settings.dark else LIGHT
+        colors = self.colors
         parts = []
         for i, move in enumerate(sc.moves):
             move = GLib.markup_escape_text(move)
@@ -562,6 +614,27 @@ class Window(Adw.ApplicationWindow):
             parts.append(move)
         half = (len(parts) + 1) // 2
         return "   ".join(parts[:half]) + "\n" + "   ".join(parts[half:])
+
+    def show_mix(self):
+        s, mix = self.session, self.mix
+        active = s.calibrated and s.connected
+        # Vert tant que le chrono est débloqué, même si le score redescend un peu sous le seuil.
+        name, tone = (("good", "vert") if mix.unlocked else ("warn", "orange") if mix.score >= ORANGE else ("bad", "rouge"))
+        if s.running:
+            text = "Chrono en cours"
+        elif not active:
+            text = "En attente du cube"
+        else:
+            text = "Prêt — chrono débloqué" if mix.unlocked else "Continue à mélanger"
+        self.verdict.set_label(text)
+        self.verdict.set_css_classes(["verdict", tone if active and not s.running else "discret"])
+        self.percent.set_label(f"{mix.score} %")
+        self.percent.set_css_classes(["score", tone if active else "discret"])
+        self.gauge.show(mix.score, rgb(self.colors[name + "_bar"]), rgb(self.colors["line"]), rgb(self.colors["text"]))
+        ready = self.can_start
+        self.cube_card.set_css_classes(["carte", "direct"] + (["pret"] if ready else []))
+        self.check.set_reveal_child(ready)
+        self.main_button.set_tooltip_text(None if s.running or ready else self.status_text()[0])
 
     def refresh(self):
         s = self.session
@@ -586,7 +659,7 @@ class Window(Adw.ApplicationWindow):
         self.scramble_label.set_markup(self.scramble_markup())
 
         self.main_button.set_label("J'ai fini" if s.running else "Démarrer")
-        self.main_button.set_sensitive(s.running or s.can_go)
+        self.main_button.set_sensitive(s.running or self.can_start)
         for b in (self.plus_button, self.dnf_button, self.scramble_button):
             b.set_visible(not s.running)
         self.cancel_button.set_visible(s.running)
@@ -594,6 +667,7 @@ class Window(Adw.ApplicationWindow):
         self.solved_button.set_sensitive(s.connected)
         # Mise en avant tant que le cube n'a pas appris l'état résolu.
         self.solved_button.set_css_classes(["b"] if s.calibrated or not s.connected else ["b", "principal"])
+        self.show_mix()
         self.area.queue_draw()
 
     def refresh_times(self):
