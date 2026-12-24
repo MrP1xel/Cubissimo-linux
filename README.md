@@ -80,7 +80,7 @@ Tu peux tenir le cube comme tu veux : il reconnaît ses faces à la couleur de l
 
 **Le cube se déconnecte sans arrêt.** Change sa pile. Quand elle est faible, le cube s'éteint un instant pendant qu'on le tourne. Cubissimo prévient à partir de 30 %.
 
-**Le chrono ne s'arrête pas seul.** Appuie sur Espace. Après une coupure, l'application déduit jusqu'à 6 mouvements manquants environ. Au-delà, ou si la coupure tombe dans les 8 derniers mouvements, elle ne peut pas savoir que le cube est résolu.
+**Le chrono ne s'arrête pas seul.** Appuie sur Espace. Après une coupure, Cubissimo retrouve normalement la fin, même si tu as continué à tourner. Il n'y arrive pas si la coupure tombe dans les 8 derniers mouvements, ou si le cube a manqué plus de 6 mouvements environ pendant qu'il était éteint.
 
 **L'image ne correspond plus au cube.** Résous-le, puis clique sur **Mon cube est résolu**.
 
