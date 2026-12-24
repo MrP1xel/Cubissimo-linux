@@ -15,6 +15,7 @@ Chronomètre Linux pour Rubik's Cube connecté en Bluetooth. Il suit le cube en 
 - Connexion automatique au cube, et reconnexion automatique après une coupure
 - Affichage des faces en direct, en 3D ou à plat
 - Mélange proposé, suivi mouvement par mouvement sur le vrai cube
+- Score de mélange en direct : le chrono se débloque quand le cube est assez mélangé ([calcul](docs/MELANGE.md))
 - Arrêt du chrono au centième, au moment du dernier mouvement
 - Meilleur temps, moyennes de 5 et de 12, nombre de mouvements et vitesse
 - Pénalités +2 et DNF, sessions personnelles, thèmes clair et sombre
@@ -38,7 +39,7 @@ Télécharge un fichier depuis la page [Releases](https://github.com/MrP1xel/Cub
 Pour Ubuntu 24.04, Zorin OS 18, Debian 13 ou plus récent :
 
 ```bash
-sudo apt install ./cubissimo_1.0.1_amd64.deb
+sudo apt install ./cubissimo_1.1.0_amd64.deb
 ```
 
 Cubissimo apparaît ensuite dans le menu des applications. Pour le désinstaller : `sudo apt remove cubissimo`.
@@ -48,8 +49,8 @@ Cubissimo apparaît ensuite dans le menu des applications. Pour le désinstaller
 Sans installation, avec Python et GTK inclus. Il faut une distribution aussi récente qu'Ubuntu 24.04 (glibc 2.39) et BlueZ, le service Bluetooth de Linux.
 
 ```bash
-tar xzf cubissimo-1.0.1-linux-x86_64.tar.gz
-./cubissimo-1.0.1-linux-x86_64/cubissimo
+tar xzf cubissimo-1.1.0-linux-x86_64.tar.gz
+./cubissimo-1.1.0-linux-x86_64/cubissimo
 ```
 
 ## Utilisation
@@ -57,7 +58,7 @@ tar xzf cubissimo-1.0.1-linux-x86_64.tar.gz
 1. Ferme l'application officielle du cube : il n'accepte qu'une connexion à la fois.
 2. Lance Cubissimo et tourne une face pour réveiller le cube.
 3. **Cube résolu en main**, clique sur **Mon cube est résolu**. C'est à refaire à chaque lancement.
-4. Mélange le cube, en suivant le mélange proposé ou à ta façon.
+4. Mélange le cube, en suivant le mélange proposé ou à ta façon, jusqu'à ce que la jauge passe au vert.
 5. Appuie sur **Espace** et résous-le. Le chrono s'arrête seul.
 
 | Touche | Action |
@@ -74,6 +75,8 @@ Tu peux tenir le cube comme tu veux : il reconnaît ses faces à la couleur de l
 - **75+** : une coupure a eu lieu, il manque des mouvements dans le total.
 
 ## En cas de problème
+
+**Le chrono ne démarre pas.** Tant que la jauge « Mélange » n'est pas verte, il est bloqué : continue à mélanger. Il faut en général une quinzaine de mouvements.
 
 **Le cube se déconnecte sans arrêt.** Change sa pile. Quand elle est faible, le cube s'éteint un instant pendant qu'on le tourne. Cubissimo prévient à partir de 30 %.
 
@@ -108,6 +111,9 @@ python3 -m venv --system-site-packages .venv
 | `src/tracker.py` | Suivi de l'état réel malgré les coupures |
 | `src/session.py` | Chrono, temps enregistrés, statistiques, export |
 | `src/scramble.py` | Mélange proposé et son suivi |
+| `src/mix.py` | Score de mélange et verrou du chrono |
+| `src/solver.py` | Distance estimée jusqu'au cube résolu |
+| `src/gauge.py` | Jauge et animation du déblocage |
 | `src/fireworks.py` | Feu d'artifice |
 
 Le protocole du cube et la méthode de reprise après coupure sont expliqués dans [docs/PROTOCOLE.md](docs/PROTOCOLE.md).
@@ -128,8 +134,8 @@ python3 tests/test_interface.py
 ### Publier une version
 
 1. Change `VERSION` dans `src/cubissimo.py` et les noms de fichiers dans ce README.
-2. Écris les nouveautés dans `docs/notes/v1.0.2.md`.
-3. Pousse un tag du même numéro, par exemple `v1.0.2`.
+2. Écris les nouveautés dans `docs/notes/v1.1.1.md`.
+3. Pousse un tag du même numéro, par exemple `v1.1.1`.
 
 GitHub Actions lance les tests, compile les deux versions et publie la release.
 

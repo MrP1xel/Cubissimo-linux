@@ -29,13 +29,36 @@ def steps(a):
     yield 400
     shot("1_accueil"); w.on_solved(); assert w.waiting_reset and resets == [1]
     ev("state", cube.SOLVED, 0); space(); assert s.calibrated and not s.running
-    w.scramble = Scramble("U R2 F L' D B2 U' R F' L D2 B' U R' F2 D' L B R2 U'".split())
-    for m in "U R R F L' D".split(): ev("move", m, 0)
+    moves = "U R2 F L' D B2 U' R F' L D2 B' U R' F2 D' L B R2 U'".split()
+    w.scramble = Scramble(moves)
+    def turn(text, t=0):
+        for m in text.split(): ev("move", m, t)
+    def mix():                                              # attend le vrai calcul de distance
+        turn(" ".join(moves))
+        for _ in range(100):
+            if w.mix.unlocked: break
+            yield 100
+        assert w.can_start and w.main_button.get_sensitive() and w.check.get_reveal_child()
+    def unmix(t): turn(" ".join(m[0] + {"": "'", "'": "", "2": "2"}[m[1:]] for m in reversed(moves)), t)
+    assert w.mix.score == 0 and w.percent.get_label() == "0 %" and not w.main_button.get_sensitive()
+    turn("U R R F L' D")
     assert w.scramble.done == 5 and not w.scramble.off
-    yield 400
-    shot("2_melange")
+    yield 1500
+    assert w.mix.distance == 5 and 0 < w.mix.score < 50 and "rouge" in w.verdict.get_css_classes()
+    space(); assert s.can_go and not s.running and not w.can_start and "Continue à mélanger" in w.state_label.get_label()
+    shot("2_melange"); turn("B2 U' R F' L D2 B'")
+    yield 900
+    assert 50 <= w.mix.score < 75 and not w.can_start and "orange" in w.verdict.get_css_classes(); shot("2_orange")
+    turn("B D2 L' F R' U B2 D' L F' R2 U'"); assert w.mix.score == 0
+    yield from mix()
+    assert w.ring.get_visible(); yield 200
+    shot("2_anneau"); yield 900
+    assert not w.ring.get_visible() and "vert" in w.verdict.get_css_classes(); shot("2_pret")
+    turn("U"); yield 700
+    assert w.can_start and not w.ring.get_visible(); turn("U'")     # toujours au-dessus du seuil : pas de nouvelle animation
+    yield 700
     n = len(s.solves); assert space() and s.running
-    ev("move", "D'", 0); ev("status", "scan", 0)
+    ev("move", "D'", 0); ev("status", "scan", 0); assert not w.can_start and not w.check.get_reveal_child()
     assert w.on_key(None, SP) and not s.running and w.on_key(None, SP) and not s.running   # touche maintenue
     w.on_key_released(None, SP)
     assert len(s.solves) == n + 1 and w.need_reset and not s.can_go and resets == [1]
@@ -51,22 +74,26 @@ def steps(a):
     w.export_to("/nulle/part.cub", w.view, []); yield 500
     shot("7_export")
     w.show_session("Hier"); assert len(w.visible_solves()) == 1
-    ev("move", "U", 0); assert space() and s.running
-    w.on_cancel(); assert not s.running
+    yield from mix()
+    assert space() and s.running and "en cours" in w.verdict.get_label()
+    w.on_cancel(); assert not s.running and w.can_start
     space(); import time; s.started = time.monotonic() - 47.32
     yield 300
-    shot("3_chrono"); ev("move", "U'", time.monotonic()); assert not s.running and w.view == "Aujourd'hui"
+    shot("3_chrono"); unmix(time.monotonic()); assert not s.running and not w.can_start and w.mix.score == 0 and w.view == "Aujourd'hui"
     assert not w.fireworks.get_visible()                      # 47 s ne bat pas 41,87
     assert not s.solves[-1]["manuel"] and len(w.visible_solves()) == 8
     s.delete(s.solves[-1])
-    ev("move", "R", 0); space(); s.started = time.monotonic() - 38.5; ev("move", "R'", time.monotonic())
+    yield from mix()
+    space(); s.started = time.monotonic() - 38.5; unmix(time.monotonic())
     assert w.fireworks.get_visible() and "BRAVO" in w.state_label.get_label()
     yield 1900
     shot("6_record")
-    ev("move", "R", 0); space(); assert s.running and not w.fireworks.get_visible(); w.on_cancel(); ev("move", "R'", 0)
+    yield from mix()
+    space(); assert s.running and not w.fireworks.get_visible(); w.on_cancel(); unmix(0)
     s.delete(s.solves[-1]); s.last = None
     w.add_session("  Soir "); assert w.view == s.name == "Soir" and not w.visible_solves()
-    ev("move", "F", 0); space(); ev("move", "F'", time.monotonic()); assert s.solves[-1]["session"] == "Soir"
+    yield from mix()
+    space(); unmix(time.monotonic()); assert s.solves[-1]["session"] == "Soir"
     w.fireworks.start(); yield 5200
     assert not w.fireworks.get_visible() and w.fireworks.tick is None      # s'éteint tout seul
     s.delete(s.solves[-1]); w.ask_session()
@@ -75,7 +102,8 @@ def steps(a):
     yield 400
     w.remove_session("Soir"); assert w.view == "Aujourd'hui" and s.name is None
     w.add_session("Entraînement"); w.show_session("Aujourd'hui"); w.toggle_theme(); w.view_net.set_active(True); ev("battery", 19, 0)
-    for m in "U R R".split(): ev("move", m, 0)
+    yield from mix()
+    yield 700
     assert json.loads((tmp / "reglages.json").read_text()) == {"sombre": True, "sessions": ["Entraînement"]}
     yield 400
     shot("5_sombre")
