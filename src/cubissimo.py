@@ -17,13 +17,13 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
 
 import cube  # noqa: E402
-from fireworks import Fireworks  # noqa: E402
+from fireworks import BURSTS, Fireworks  # noqa: E402
 from gauge import Gauge, Ring, rgb  # noqa: E402
 from mix import ORANGE, UNLOCK, Estimator, Mix  # noqa: E402
 from scramble import Scramble  # noqa: E402
-from session import DATA, Session, average, best, export, fmt, value  # noqa: E402
+from session import DATA, Session, average, average_moves, best, countable, export, fewest, fmt, overall, ranked, value  # noqa: E402
 
-VERSION = "1.2.1"
+VERSION = "1.3.0"
 ICONS = Path(__file__).parent / "icons"
 APP_ID = "io.github.MrP1xel.Cubissimo"
 log = logging.getLogger("cube.ui")
@@ -74,13 +74,17 @@ window.cc { background: $bg; color: $text; }
 .cc .chrono.marche { color: $accent; }
 .cc .etat { font-size: 15px; font-weight: 700; color: $dim; }
 .cc .etat.pret { color: $good; }
-.cc .stat { padding: 14px 6px; }
+.cc .stat { padding: 9px 6px; }
 .cc .stat .n { font-size: 25px; font-weight: 800; font-feature-settings: "tnum"; }
 .cc .stat.record { background: $good_bg; border: 2px solid $good; }
 .cc .stat.record .n { color: $good; }
 .cc .temps row { padding: 0; background: transparent; border-bottom: 1px solid $line; color: $text; }
 .cc .temps row .ligne { padding: 5px 2px 5px 8px; border-left: 4px solid transparent; font-feature-settings: "tnum"; font-size: 15px; }
 .cc .temps row.record .ligne { background: $good_bg; border-left-color: $good; color: $good; font-weight: 700; }
+.cc .super { background: #1b1c20; color: #ffd54a; border: 3px solid #ffd54a; border-radius: 18px; font-size: 44px;
+  font-weight: 800; padding: 18px 34px; }
+.cc .note { font-size: 12px; font-weight: 400; color: $dim; }
+.cc .note.record { color: $good; font-weight: 700; }
 .cc .badge { background: $good; color: $on_good; border-radius: 99px; font-size: 10px; font-weight: 700; padding: 2px 8px; }
 .cc floating-sheet > sheet { background: $card; color: $text; }
 .cc floating-sheet entry { background: $bg; color: $text; }
@@ -91,6 +95,8 @@ window.cc { background: $bg; color: $text; }
 STATUS = {"scan": "Recherche du cube…", "connect": "Connexion…", "ready": "Cube connecté",
           "error": "Bluetooth indisponible"}
 FIXED = ("Aujourd'hui", "Hier", "Tous les temps")
+FEWEST = "MOINS DE COUPS"
+ROWS = 200           # lignes affichées au plus dans la liste des temps
 
 
 def _rounded(cr, x, y, w, r):
@@ -198,10 +204,16 @@ class Window(Adw.ApplicationWindow):
         # Au-dessus d'un éventuel thème GTK personnalisé, sinon ses couleurs se mélangent aux nôtres.
         Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), self.css, 900)
 
-        self.record = None           # dernier temps s'il a battu le meilleur
+        self.record = None           # dernier temps s'il a battu un record
+        self.praise = ""             # et la phrase qui le dit
         self.fireworks = Fireworks([COLORS[f] for f in "DFBRL"])    # sans le blanc, invisible en clair
         overlay = Gtk.Overlay(child=box(self._header(), self._body()))
         overlay.add_overlay(self.fireworks)
+        self.champion = Gtk.Revealer(child=label("★ SUPER VAINQUEUR ★", "super"), can_target=False,
+                                     transition_type=Gtk.RevealerTransitionType.CROSSFADE, transition_duration=400,
+                                     halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
+        overlay.add_overlay(self.champion)
+        self.fireworks.connect("hide", lambda *_: self.champion.set_reveal_child(False))
         self.toasts = Adw.ToastOverlay(child=overlay)
         self.set_content(self.toasts)
         self.apply_theme()
@@ -260,14 +272,17 @@ class Window(Adw.ApplicationWindow):
                                     "À cliquer cube résolu en main, si l'écran ne correspond plus au cube")
         buttons = box(self.main_button, self.plus_button, self.dnf_button, self.scramble_button, self.cancel_button,
                       vertical=False, spacing=10, halign=Gtk.Align.CENTER)
-        self.stats = []
-        cards = box(vertical=False, spacing=12, homogeneous=True)
-        for name in ("MEILLEUR TEMPS", "MOYENNE DE 5", "MOYENNE DE 12", "RÉSOLUTIONS"):
-            number = label("", "n")
-            card = box(number, label(name, "titre", ellipsize=Pango.EllipsizeMode.END), spacing=4,
-                       css_classes=["carte", "stat"])
-            cards.append(card)
-            self.stats.append((card, number))
+        self.stats, self.average_moves = [], []
+        cards = Gtk.Grid(column_spacing=12, row_spacing=12, column_homogeneous=True)
+        for i, name in enumerate(("MEILLEUR TEMPS", FEWEST, "RÉSOLUTIONS",
+                                  "MOYENNE TOTALE", "MOYENNE DE 5", "MOYENNE DE 15")):
+            number, title = label("", "n"), label(name, "titre", ellipsize=Pango.EllipsizeMode.END)
+            card = box(number, title, spacing=2, css_classes=["carte", "stat"])
+            if i >= 3:
+                self.average_moves.append(label("", "discret"))
+                card.append(self.average_moves[-1])
+            cards.attach(card, i % 3, i // 3, 1, 1)
+            self.stats.append((card, number, title))
         self.alert = label("", "alerte", wrap=True, justify=Gtk.Justification.CENTER)
         middle = box(self.chrono, self.state_label, box(margin_top=6), buttons, self.solved_button,
                      spacing=12, valign=Gtk.Align.CENTER, vexpand=True)
@@ -518,9 +533,17 @@ class Window(Adw.ApplicationWindow):
             self.refresh_times()
         last = self.session.last
         # Il faut un temps à battre : le tout premier d'une liste n'est pas un exploit.
-        if any(len(solves) > 1 and best(solves) is last for solves in (self.visible_solves(), self.session.solves)):
+        lists = self.visible_solves(), self.session.solves
+        faster = any(len(solves) > 1 and best(solves) is last for solves in lists)
+        shorter = any(len(countable(solves)) > 1 and fewest(solves) is last for solves in lists)
+        if faster or shorter:
             self.record = last
-            self.fireworks.start()
+            self.praise = ("SUPER VAINQUEUR — RECORD DE TEMPS ET DE COUPS !" if faster and shorter
+                           else "BRAVO — NOUVEAU MEILLEUR TEMPS !" if faster
+                           else f"BRAVO — RECORD DU MOINS DE COUPS : {last['mouvements']} MOUVEMENTS !")
+            self.fireworks.start(BURSTS * 2 if faster and shorter else BURSTS)
+            # Sans animations, le feu d'artifice ne se montre pas : la phrase d'état suffit.
+            self.champion.set_reveal_child(faster and shorter and self.fireworks.get_visible())
 
     def new_scramble(self):
         self.scramble = Scramble()
@@ -595,7 +618,7 @@ class Window(Adw.ApplicationWindow):
                 return "PRÊT — BARRE ESPACE POUR DÉMARRER\nLe cube s'est éteint, l'affichage peut être décalé", True
             return "PRÊT — BARRE ESPACE POUR DÉMARRER", True
         if s.last and s.last is self.record:
-            return "BRAVO — NOUVEAU MEILLEUR TEMPS !", True
+            return self.praise, True
         if s.last:
             end = "fin vue après une coupure" if s.last["approximatif"] else "temps enregistré"
             return f"RÉSOLU — {end}", True
@@ -673,19 +696,29 @@ class Window(Adw.ApplicationWindow):
     def refresh_times(self):
         solves = self.visible_solves()
         record = best(solves)
-        for (card, number), text in zip(self.stats, (fmt(value(record)) if record else "–", fmt(average(solves, 5)),
-                                                     fmt(average(solves, 12)), str(len(solves)))):
+        short = fewest(solves)
+        numbers = {id(s): i for i, s in enumerate(solves, 1)}      # numéro de partie, dans l'ordre où elles ont été jouées
+        for (_, number, _), text in zip(self.stats, (
+                fmt(value(record)) if record else "–", str(short["mouvements"]) if short else "–", str(len(solves)),
+                fmt(overall(solves)), fmt(average(solves, 5)), fmt(average(solves, 15)))):
             number.set_label(text)
-        self.stats[0][0].set_css_classes(["carte", "stat"] + (["record"] if record else []))
+        for text, n in zip(self.average_moves, (None, 5, 15)):
+            moves = average_moves(solves, n)
+            text.set_label("– coups" if moves is None else f"{moves:.1f} coups".replace(".", ","))
+        for (card, _, title), name, solve in zip(self.stats, ("MEILLEUR TEMPS", FEWEST), (record, short)):
+            card.set_css_classes(["carte", "stat"] + (["record"] if solve else []))
+            title.set_label(f"{name} #{numbers[id(solve)]}" if solve else name)
         self.plus_button.set_sensitive(bool(solves))
         self.dnf_button.set_sensitive(bool(solves))
         self.export_button.set_sensitive(bool(solves))
-        self.times_title.set_label(self.view.upper())
+        order = ranked(solves)
+        shown = order[:ROWS] + [s for s in order[ROWS:] if s is solves[-1]]     # la dernière partie reste visible
+        self.times_title.set_label(self.view.upper() + (f" — LES {ROWS} MEILLEURS" if len(solves) > ROWS else ""))
         self.times.remove_all()
-        for number, solve in list(enumerate(solves, 1))[:-201:-1]:
-            self.times.append(self.time_row(number, solve, solve is record))
+        for solve in shown:
+            self.times.append(self.time_row(numbers[id(solve)], solve, solve is record, solve is short, solve is solves[-1]))
 
-    def time_row(self, number, solve, record):
+    def time_row(self, number, solve, record, short, last):
         penalty = solve.get("penalite")
         text = f"#{number} · " + ("≈ " if solve["approximatif"] else "") + fmt(value(solve))
         first = box(label(text + (" (+2)" if penalty == "+2" else "")), vertical=False, spacing=8)
@@ -695,6 +728,10 @@ class Window(Adw.ApplicationWindow):
                                + (", avec coupure du cube" if solve["coupure"] else ""))
         if record:
             first.append(label("MEILLEUR", "badge", valign=Gtk.Align.CENTER))
+        notes = [label(text, "note", *classes) for text, classes, wanted in
+                 (("Moins de coups", ("record",), short), ("Dernière partie", (), last)) if wanted]
+        if notes:
+            first = box(first, box(*notes, vertical=False, spacing=8))
         # Après une coupure, des mouvements manquent : le total est un minimum et la vitesse serait fausse.
         moves = f"{solve['mouvements']}+" if solve["coupure"] else str(solve["mouvements"])
         speed = "–" if solve["coupure"] or not solve["temps"] else \

@@ -128,6 +128,36 @@ def best(solves):
     return solve if solve and value(solve) < math.inf else None
 
 
+def ranked(solves):
+    """Du meilleur au plus mauvais temps, les DNF à la fin ; à égalité, le plus ancien d'abord."""
+    return sorted(solves, key=value)
+
+
+def countable(solves):
+    """Résolutions dont le nombre de mouvements est complet : aucun manqué pendant une coupure ou à la fin."""
+    return [s for s in solves if value(s) < math.inf and s["mouvements"]
+            and not (s["coupure"] or s["approximatif"] or s.get("manuel"))]
+
+
+def fewest(solves):
+    """Résolution avec le moins de mouvements ; à égalité, la plus ancienne garde le record."""
+    return min(countable(solves), key=lambda s: s["mouvements"], default=None)
+
+
+def overall(solves):
+    """Moyenne de tous les temps, sans les DNF."""
+    times = [value(s) for s in solves if value(s) < math.inf]
+    return sum(times) / len(times) if times else None
+
+
+def average_moves(solves, n=None):
+    """Moyenne des mouvements, de toutes les parties ou des n dernières, sans celles au total incertain."""
+    if n and len(solves) < n:
+        return None
+    moves = [s["mouvements"] for s in countable(solves[-n:] if n else solves)]
+    return sum(moves) / len(moves) if moves else None
+
+
 def average(solves, n):
     """Moyenne façon WCA : sans le meilleur ni le pire des n derniers temps."""
     times = sorted(value(s) for s in solves[-n:])

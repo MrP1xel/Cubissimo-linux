@@ -1,4 +1,4 @@
-"""Feu d'artifice affiché par-dessus la fenêtre quand le meilleur temps est battu."""
+"""Feu d'artifice affiché par-dessus la fenêtre quand un record est battu."""
 import math
 import random
 import time
@@ -15,12 +15,12 @@ class Fireworks(Gtk.DrawingArea):
         self.colors, self.bursts, self.started, self.tick = colors, [], 0.0, None
         self.set_draw_func(self.draw)
 
-    def start(self):
+    def start(self, bursts=BURSTS):
         self.stop()
         if not self.get_settings().get_property("gtk-enable-animations"):
             return                                       # animations désactivées sur l'ordinateur
         self.bursts = []
-        for i in range(BURSTS):
+        for i in range(bursts):
             sparks = []
             for k in range(SPARKS):
                 angle = 2 * math.pi * k / SPARKS + random.uniform(-.05, .05)
