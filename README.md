@@ -39,7 +39,7 @@ Télécharge un fichier depuis la page [Releases](https://github.com/MrP1xel/Cub
 Pour Ubuntu 24.04, Zorin OS 18, Debian 13 ou plus récent :
 
 ```bash
-sudo apt install ./cubissimo_1.1.1_amd64.deb
+sudo apt install ./cubissimo_1.2.1_amd64.deb
 ```
 
 Cubissimo apparaît ensuite dans le menu des applications. Pour le désinstaller : `sudo apt remove cubissimo`.
@@ -49,8 +49,8 @@ Cubissimo apparaît ensuite dans le menu des applications. Pour le désinstaller
 Sans installation, avec Python et GTK inclus. Il faut une distribution aussi récente qu'Ubuntu 24.04 (glibc 2.39) et BlueZ, le service Bluetooth de Linux.
 
 ```bash
-tar xzf cubissimo-1.1.1-linux-x86_64.tar.gz
-./cubissimo-1.1.1-linux-x86_64/cubissimo
+tar xzf cubissimo-1.2.1-linux-x86_64.tar.gz
+./cubissimo-1.2.1-linux-x86_64/cubissimo
 ```
 
 ## Utilisation
@@ -133,8 +133,8 @@ python3 tests/test_interface.py
 
 ### Publier une version
 
-1. Change `VERSION` dans `src/cubissimo.py` et les noms de fichiers dans ce README.
-2. Écris les nouveautés dans `docs/notes/`, par exemple `v1.1.2.md`.
+1. Change `VERSION` dans `src/cubissimo.py` (même numéro que la version Android) et les noms de fichiers dans ce README.
+2. Écris les nouveautés dans `docs/notes/`, par exemple `v1.2.2.md`.
 3. Envoie le tout sur la branche `main`.
 
 GitHub Actions lance les tests et compile les deux versions. Si aucune release ne porte ce numéro, il crée le tag et publie. Les autres changements ne publient rien.
