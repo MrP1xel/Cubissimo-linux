@@ -134,10 +134,10 @@ python3 tests/test_interface.py
 ### Publier une version
 
 1. Change `VERSION` dans `src/cubissimo.py` et les noms de fichiers dans ce README.
-2. Écris les nouveautés dans `docs/notes/v1.1.1.md`.
-3. Pousse un tag du même numéro, par exemple `v1.1.1`.
+2. Écris les nouveautés dans `docs/notes/`, par exemple `v1.1.2.md`.
+3. Envoie le tout sur la branche `main`.
 
-GitHub Actions lance les tests, compile les deux versions et publie la release.
+GitHub Actions lance les tests et compile les deux versions. Si aucune release ne porte ce numéro, il crée le tag et publie. Les autres changements ne publient rien.
 
 ## Licence
 
