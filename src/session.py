@@ -6,6 +6,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+import sync
 from tracker import IDENTITY, Tracker
 
 DATA = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "chrono-cube"
@@ -24,7 +25,12 @@ class Session:
         self.elapsed = 0.0
         self.name = None           # session personnelle où ranger les prochains temps
         self.last = None           # dernier résultat enregistré
+        self.mix = None            # score de mélange au départ
+        self.on_change = lambda: None    # prévenu quand le joueur ajoute, pénalise ou supprime un temps
         self.solves = json.loads(self.file.read_text()) if self.file.exists() else []
+        # Parties supprimées ici : les autres appareils doivent l'apprendre au lieu de les renvoyer.
+        self.deleted_file = self.file.with_name("supprimes.json")
+        self.deleted = json.loads(self.deleted_file.read_text()) if self.deleted_file.exists() else {}
 
     @property
     def state(self):
@@ -44,11 +50,11 @@ class Session:
         return (self.connected and self.calibrated and not self.running
                 and self.known and not self.tracker.solved())
 
-    def go(self, now=None):
+    def go(self, now=None, mix=None):
         if not self.can_go:
             return False
         self.started = time.monotonic() if now is None else now
-        self.moves, self.dropped, self.last = 0, False, None
+        self.moves, self.dropped, self.last, self.mix = 0, False, None, mix
         return True
 
     def cancel(self):
@@ -95,12 +101,29 @@ class Session:
                      "approximatif": approximate, "manuel": manual, "coupure": self.dropped}
         if self.name:
             self.last["session"] = self.name
+        if self.mix is not None:
+            self.last["melange"] = self.mix
         self.solves.append(self.last)
         self._save()
+        self.on_change()
 
     def delete(self, solve):
         self.solves = [s for s in self.solves if s is not solve]
+        self.deleted[sync.key(solve)] = _millis()
         self._save()
+        self.on_change()
+
+    def absorb(self, document):
+        """Ajoute les temps d'un autre appareil. Rend vrai si la liste a changé."""
+        solves, deleted = sync.merge(self.solves, self.deleted, document)
+        changed = solves != self.solves
+        if changed or deleted != self.deleted:
+            self.solves, self.deleted = solves, deleted
+            self._save()
+        return changed
+
+    def document(self):
+        return sync.document(self.solves, self.deleted)
 
     def penalize(self, solve, penalty):
         """Pose « +2 » ou « DNF », ou retire la pénalité si elle y est déjà."""
@@ -108,13 +131,25 @@ class Session:
             del solve["penalite"]
         else:
             solve["penalite"] = penalty
+        solve["modifie"] = _millis()
         self._save()
+        self.on_change()
 
     def _save(self):
         self.file.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self.file.with_suffix(".tmp")
-        tmp.write_text(json.dumps(self.solves, ensure_ascii=False, indent=1))
-        tmp.replace(self.file)
+        if self.deleted:
+            _write(self.deleted_file, self.deleted)
+        _write(self.file, self.solves)
+
+
+def _millis():
+    return int(time.time() * 1000)
+
+
+def _write(file, data):
+    tmp = file.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1))
+    tmp.replace(file)
 
 
 def value(solve):
@@ -137,6 +172,29 @@ def countable(solves):
     """Résolutions dont le nombre de mouvements est complet : aucun manqué pendant une coupure ou à la fin."""
     return [s for s in solves if value(s) < math.inf and s["mouvements"]
             and not (s["coupure"] or s["approximatif"] or s.get("manuel"))]
+
+
+def points(solve):
+    """Score sur 1000 : moitié temps, moitié mouvements, puis multiplié par le mélange. None s'il manque une donnée."""
+    if "melange" not in solve or not countable([solve]):
+        return None
+    speed, thrift = 60 / (60 + value(solve)), 60 / (60 + solve["mouvements"])
+    return int(500 * (speed + thrift) * solve["melange"] / 100 + .5)
+
+
+def points_text(solve):
+    """Le score et le mélange, ou la raison pour laquelle il n'y a pas de score."""
+    score = points(solve)
+    if score is not None:
+        return f"Score {score} · mélange {solve['melange']} %"
+    if value(solve) == math.inf:
+        return "Pas de score : DNF"
+    return "Pas de score : " + ("mélange non noté" if "melange" not in solve else "total de coups incertain")
+
+
+def medals(solves):
+    """Les trois meilleurs temps, du premier au troisième."""
+    return [s for s in ranked(solves)[:3] if value(s) < math.inf]
 
 
 def fewest(solves):

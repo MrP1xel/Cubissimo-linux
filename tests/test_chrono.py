@@ -4,7 +4,7 @@ sys.path.insert(0, str(Path(__file__).parents[1] / "src"))
 import cube
 import scramble
 import mix, solver
-from session import Session, average, average_moves, best, export, fewest, fmt, overall, ranked
+from session import Session, average, average_moves, best, export, fewest, fmt, medals, overall, points, points_text, ranked
 
 def inverse(m): return m[0] + {"": "'", "'": "", "2": "2"}[m[1:]]
 
@@ -242,5 +242,36 @@ class Tests(unittest.TestCase):
         self.assertEqual(average_moves([*unsure, a, s(40, 63)]), 61.5); self.assertIsNone(average_moves(unsure))
         self.assertEqual(average_moves([s(9, 10), a, s(40, 63)], 2), 61.5); self.assertIsNone(average_moves([a], 5))
         self.assertEqual(ranked([unsure[3], a, b, unsure[0]]), [b, a, unsure[0], unsure[3]])
+    def test_medailles_et_points(self):
+        def s(t, m, **k): return dict(dict(temps=t, mouvements=m, approximatif=False, manuel=False, coupure=False), **k)
+        a, b, c, d, x = s(30, 60), s(20, 60), s(50, 60), s(40, 60), s(5, 60, penalite="DNF")
+        self.assertEqual(medals([a, b, c, d, x]), [b, a, d]); self.assertEqual(medals([x, a]), [a]); self.assertEqual(medals([]), [])
+        self.assertEqual(points(s(60, 60, melange=100)), 500); self.assertEqual(points(s(60, 60, melange=80)), 400)
+        self.assertEqual(points(s(28, 60, melange=100, penalite="+2")), 583)
+        self.assertEqual([points(p) for p in (a, s(9, 9, melange=90, penalite="DNF"), s(9, 9, melange=90, coupure=True))], [None] * 3)
+        self.assertEqual([points_text(p) for p in (s(60, 60, melange=80), a, x, s(9, 9, melange=90, coupure=True))], ["Score 400 · mélange 80 %", "Pas de score : mélange non noté", "Pas de score : DNF", "Pas de score : total de coups incertain"])
+        self.s.calibrate(); back = self.scramble(); self.s.go(0, mix=82)
+        for m in back: self.s.on_move(m, 30)
+        self.assertEqual(self.s.last["melange"], 82)
+    def test_synchronisation(self):
+        def s(day, t, **k): return dict(dict(date=f"2026-12-{day}T10:00:00", temps=t, mouvements=60, approximatif=False, manuel=False, coupure=False), **k)
+        a, b = Session(Path(self.tmp.name) / "a"), Session(Path(self.tmp.name) / "b")
+        a.solves, b.solves = [s(20, 50.1), s(22, 40.0)], [s(21, 45.0), s(22, 40.0)]
+        def swap():
+            for _ in range(2): b.absorb(json.loads(json.dumps(a.document()))); a.absorb(json.loads(json.dumps(b.document())))
+            self.assertEqual(a.solves, b.solves); return [x["temps"] for x in a.solves]
+        mine = a.solves[0]
+        self.assertEqual(swap(), [50.1, 45.0, 40.0])             # par date, la partie commune une seule fois
+        self.assertIs(a.solves[0], mine)
+        self.assertFalse(a.absorb(b.document()))
+        a.penalize(a.solves[1], "+2"); swap(); self.assertEqual(b.solves[1]["penalite"], "+2")
+        b.penalize(b.solves[1], "+2"); b.solves[1]["modifie"] += 5; swap()
+        self.assertNotIn("penalite", a.solves[1])                # retrait plus récent que la pose
+        b.delete(b.solves[0]); self.assertEqual(swap(), [45.0, 40.0])   # ne revient pas depuis l'autre appareil
+        self.assertEqual([x["temps"] for x in Session(Path(self.tmp.name) / "a").solves], [45.0, 40.0])
+        self.assertEqual(len(Session(Path(self.tmp.name) / "a").deleted), 1)
+        for bad in ({}, {"format": "cubissimo-sync", "version": 2}):
+            with self.assertRaises(ValueError): a.absorb(bad)
+        self.assertEqual(len(a.solves), 2)
 
 if __name__ == "__main__": unittest.main()

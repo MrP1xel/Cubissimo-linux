@@ -17,13 +17,15 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
 
 import cube  # noqa: E402
+from account import AccountDialog, Syncer, avatar  # noqa: E402
+from cloud import Cloud  # noqa: E402
 from fireworks import BURSTS, Fireworks  # noqa: E402
 from gauge import Gauge, Ring, rgb  # noqa: E402
 from mix import ORANGE, UNLOCK, Estimator, Mix  # noqa: E402
 from scramble import Scramble  # noqa: E402
-from session import DATA, Session, average, average_moves, best, countable, export, fewest, fmt, overall, ranked, value  # noqa: E402
+from session import DATA, Session, average, average_moves, best, countable, export, fewest, fmt, medals, overall, points_text, ranked, value  # noqa: E402
 
-VERSION = "1.3.0"
+VERSION = "1.4.0"
 ICONS = Path(__file__).parent / "icons"
 APP_ID = "io.github.MrP1xel.Cubissimo"
 log = logging.getLogger("cube.ui")
@@ -85,7 +87,15 @@ window.cc { background: $bg; color: $text; }
   font-weight: 800; padding: 18px 34px; }
 .cc .note { font-size: 12px; font-weight: 400; color: $dim; }
 .cc .note.record { color: $good; font-weight: 700; }
-.cc .badge { background: $good; color: $on_good; border-radius: 99px; font-size: 10px; font-weight: 700; padding: 2px 8px; }
+.cc .medaille { color: #1c1c1e; border-radius: 99px; min-width: 20px; min-height: 20px; font-size: 12px; font-weight: 800; }
+.cc .medaille.or { background: #ffca28; box-shadow: inset 0 0 0 2px #c79100; }
+.cc .medaille.argent { background: #cfd8dc; box-shadow: inset 0 0 0 2px #8a979e; }
+.cc .medaille.bronze { background: #d99058; box-shadow: inset 0 0 0 2px #97572a; }
+.cc .points { font-size: 11px; font-weight: 400; color: $dim; }
+.cc .erreur { color: $bad; }
+.cc .nom { font-size: 17px; font-weight: 700; }
+@keyframes clignote { to { background-color: rgba(255, 193, 7, 0.55); } }
+.cc .temps row.clignote { animation: clignote 400ms ease-in-out infinite alternate; }
 .cc floating-sheet > sheet { background: $card; color: $text; }
 .cc floating-sheet entry { background: $bg; color: $text; }
 .cc .point { font-size: 13px; color: $dim; }
@@ -96,6 +106,8 @@ STATUS = {"scan": "Recherche du cube…", "connect": "Connexion…", "ready": "C
           "error": "Bluetooth indisponible"}
 FIXED = ("Aujourd'hui", "Hier", "Tous les temps")
 FEWEST = "MOINS DE COUPS"
+MEDALS = (("or", "Médaille d'or"), ("argent", "Médaille d'argent"), ("bronze", "Médaille de bronze"))
+BLINK = 8            # secondes pendant lesquelles la partie finie clignote dans la liste
 ROWS = 200           # lignes affichées au plus dans la liste des temps
 
 
@@ -186,13 +198,15 @@ class Settings:
 
 
 class Window(Adw.ApplicationWindow):
-    def __init__(self, app, session, reset_solved):
+    def __init__(self, app, session, reset_solved, cloud=None):
         super().__init__(application=app, title="Cubissimo", default_width=1200, default_height=780,
                          css_classes=["cc"])
         self.session, self.reset_solved = session, reset_solved
         self.settings = Settings(session.file.parent)
         self.status, self.battery = "scan", None
         self.waiting_reset = False   # réinitialisation demandée, en attente de confirmation
+        self.armed = False          # le chrono partira au premier mouvement
+        self.fresh, self.blink_until = None, 0.0     # partie qui vient de finir : sa ligne clignote
         self.need_reset = False      # à demander dès que le cube sera reconnecté
         self.held = False            # barre espace maintenue : sa répétition ne compte pas
         self.view = FIXED[0]
@@ -200,6 +214,8 @@ class Window(Adw.ApplicationWindow):
         self.mix = Mix()
         self.estimator = Estimator(lambda *result: GLib.idle_add(self.on_distance, *result))
         self.estimator.start()
+        self.syncer = Syncer(cloud or Cloud(session.file.parent), session, self.on_merged, self.on_sync_status)
+        self.account = None          # fenêtre du compte, si elle est ouverte
         self.css = Gtk.CssProvider()
         # Au-dessus d'un éventuel thème GTK personnalisé, sinon ses couleurs se mélangent aux nôtres.
         Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), self.css, 900)
@@ -226,6 +242,10 @@ class Window(Adw.ApplicationWindow):
         self.refresh()
         self.add_tick_callback(self.on_tick)
         self.set_focus(None)
+        session.on_change = self.syncer.request
+        self.connect("notify::is-active", lambda *_: self.is_active() and self.syncer.refresh())
+        GLib.timeout_add_seconds(300, lambda: (self.syncer.request(), True)[1])     # après une panne de réseau
+        self.syncer.request()
 
     # --- Construction ---
 
@@ -240,6 +260,9 @@ class Window(Adw.ApplicationWindow):
         self.export_button = button("Exporter", self.ask_export, valign=Gtk.Align.CENTER, tooltip_text=
                                     "Enregistre les temps de la liste affichée dans un fichier .cub (JSON)")
         header.pack_end(self.export_button)
+        self.account_button = button("", self.show_account, valign=Gtk.Align.CENTER, visible=self.syncer.cloud.available)
+        self.show_identity()
+        header.pack_end(self.account_button)
         return header
 
     def _body(self):
@@ -250,9 +273,10 @@ class Window(Adw.ApplicationWindow):
         self.sessions.connect("row-selected", self.on_session)
         self.link_label = label("", "point", xalign=0, wrap=True)
         self.battery_label = label("", "point", xalign=0)
+        self.sync_label = label("", "point", xalign=0, wrap=True, visible=False)
         return box(label("SESSIONS", "titre", xalign=0, margin_start=10),
                    Gtk.ScrolledWindow(child=self.sessions, vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER),
-                   box(self.link_label, self.battery_label, spacing=4, margin_start=10),
+                   box(self.link_label, self.battery_label, self.sync_label, spacing=4, margin_start=10),
                    spacing=8, width_request=190, css_classes=["cote"])
 
     def _center(self):
@@ -268,7 +292,10 @@ class Window(Adw.ApplicationWindow):
                                  "ton meilleur.\nRéappuie pour annuler (touche D).")
         self.scramble_button = button("Nouveau mélange", self.new_scramble, "grand")
         self.cancel_button = button("Annuler", self.on_cancel, "grand")
-        self.solved_button = button("Mon cube est résolu", self.on_solved, halign=Gtk.Align.CENTER, tooltip_text=
+        self.arm_button = button("", self.on_arm, tooltip_text=
+                                 "À cliquer quand le cube est mélangé : le chrono partira tout seul\n"
+                                 "dès que tu tourneras une face (touche M)")
+        self.solved_button = button("Mon cube est résolu", self.on_solved, tooltip_text=
                                     "À cliquer cube résolu en main, si l'écran ne correspond plus au cube")
         buttons = box(self.main_button, self.plus_button, self.dnf_button, self.scramble_button, self.cancel_button,
                       vertical=False, spacing=10, halign=Gtk.Align.CENTER)
@@ -284,10 +311,11 @@ class Window(Adw.ApplicationWindow):
             cards.attach(card, i % 3, i // 3, 1, 1)
             self.stats.append((card, number, title))
         self.alert = label("", "alerte", wrap=True, justify=Gtk.Justification.CENTER)
-        middle = box(self.chrono, self.state_label, box(margin_top=6), buttons, self.solved_button,
+        middle = box(self.chrono, self.state_label, box(margin_top=6), buttons,
+                     box(self.arm_button, self.solved_button, vertical=False, spacing=10, halign=Gtk.Align.CENTER),
                      spacing=12, valign=Gtk.Align.CENTER, vexpand=True)
         return box(self.scramble_label, middle, cards, self.alert,
-                   label("Espace : démarrer ou arrêter  ·  2 : pénalité +2  ·  D : DNF", "discret"),
+                   label("Espace : démarrer ou arrêter  ·  M : cube mélangé  ·  2 : +2  ·  D : DNF", "discret"),
                    spacing=16, hexpand=True, **margins(24))
 
     def _right(self):
@@ -314,10 +342,11 @@ class Window(Adw.ApplicationWindow):
         self.cube_card.add_overlay(self.check)
         self.times = Gtk.ListBox(css_classes=["temps"], selection_mode=Gtk.SelectionMode.NONE)
         self.times.set_placeholder(label("Aucun temps dans cette session", "discret", margin_top=24))
+        self.times_scroll = Gtk.ScrolledWindow(child=self.times, vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER)
         self.times_title = label("", "titre", xalign=0)
         head = self._columns(label("TEMPS", "titre", xalign=0), "MOUV.", "MOUV./S", Gtk.Box(width_request=28), "titre")
         times_card = box(self.times_title, head,
-                         Gtk.ScrolledWindow(child=self.times, vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER),
+                         self.times_scroll,
                          spacing=6, **margins(16))
         return box(self.cube_card, box(times_card, css_classes=["carte"], vexpand=True),
                    spacing=16, width_request=420, hexpand=False, margin_top=24, margin_bottom=24, margin_end=24)
@@ -451,6 +480,39 @@ class Window(Adw.ApplicationWindow):
             return [s for s in solves if s["date"].startswith(day.isoformat())]
         return [s for s in solves if s.get("session") == self.view]
 
+    # --- Compte en ligne ---
+
+    def show_account(self):
+        self.account = AccountDialog(self.syncer, button, label, box)
+        self.account.present(self)
+
+    def show_identity(self):
+        """Le bouton du compte porte la photo et le nom du joueur connecté."""
+        cloud = self.syncer.cloud
+        if cloud.email:
+            name = label(cloud.name, ellipsize=Pango.EllipsizeMode.END, max_width_chars=16)
+            self.account_button.set_child(box(avatar(cloud, 24), name, vertical=False, spacing=8))
+            self.account_button.set_tooltip_text(f"Compte en ligne : {cloud.email}")
+        else:
+            self.account_button.set_label("Compte")
+            self.account_button.set_tooltip_text("Retrouve tes temps sur tous tes appareils")
+
+    def on_sync_status(self):
+        self.show_identity()
+        self.sync_label.set_label(self.syncer.status)
+        self.sync_label.set_visible(bool(self.syncer.status))
+        if self.account:
+            self.account.on_status()
+
+    def on_merged(self, sessions):
+        """Des temps d'un autre appareil sont arrivés, peut-être dans des sessions inconnues ici."""
+        new = [name for name in sorted(sessions) if name not in self.settings.sessions and name not in FIXED]
+        if new:
+            self.settings.sessions += new
+            self.settings.save()
+            self.refresh_sessions()
+        self.refresh_times()
+
     # --- Actions ---
 
     def on_key(self, _controller, key, *_):
@@ -468,6 +530,9 @@ class Window(Adw.ApplicationWindow):
         elif key in (Gdk.KEY_d, Gdk.KEY_D) and self.dnf_button.get_sensitive():
             self.penalize("DNF")
             return True
+        elif key in (Gdk.KEY_m, Gdk.KEY_M) and self.arm_button.get_sensitive() and not self.session.running:
+            self.on_arm()
+            return True
         return False
 
     def on_key_released(self, _controller, key, *_):
@@ -477,10 +542,21 @@ class Window(Adw.ApplicationWindow):
     def on_main(self):
         if self.session.running:
             self.on_solved()
-        elif self.can_start and self.session.go():
-            log.info("GO")
-            self.fireworks.stop()
+        elif self.start():
             self.refresh()
+
+    def start(self, now=None):
+        self.armed = False
+        if not self.can_start or not self.session.go(now, self.mix.score):
+            return False
+        log.info("GO")
+        self.fireworks.stop()
+        return True
+
+    def on_arm(self):
+        """« Cube mélangé » : le chrono partira au premier mouvement. Un second appui annule."""
+        self.armed = not self.armed and self.can_start
+        self.refresh()
 
     @property
     def can_start(self):
@@ -509,6 +585,7 @@ class Window(Adw.ApplicationWindow):
     def on_solved(self):
         """Le joueur affirme que le cube est résolu : fin manuelle si le chrono tourne."""
         s = self.session
+        self.armed = False
         if s.running:
             log.info("fin manuelle")
             s.finish()
@@ -527,6 +604,7 @@ class Window(Adw.ApplicationWindow):
 
     def after_solve(self):
         self.scramble = Scramble()
+        self.fresh, self.blink_until = self.session.last, time.monotonic() + BLINK
         if self.view in ("Hier", "Tous les temps"):
             self.show_session(FIXED[0])     # sinon le nouveau temps n'apparaîtrait pas dans la bonne liste
         else:
@@ -563,6 +641,7 @@ class Window(Adw.ApplicationWindow):
             self.status = value_
             s.set_connected(value_ == "ready")
             if value_ != "ready":
+                self.armed = False          # le premier mouvement pourrait passer inaperçu
                 self.need_reset |= self.waiting_reset
                 self.waiting_reset = False
             elif self.need_reset:
@@ -570,6 +649,8 @@ class Window(Adw.ApplicationWindow):
         elif name == "battery":
             self.battery = value_
         elif name == "move":
+            if self.armed:
+                self.start(now)
             s.on_move(value_, now)
         elif name == "state":
             s.on_state(value_, now)
@@ -613,6 +694,8 @@ class Window(Adw.ApplicationWindow):
             return "Résous le cube, puis clique sur « Mon cube est résolu »", False
         if s.can_go and not self.mix.unlocked:
             return "Continue à mélanger pour débloquer le chrono", False
+        if self.armed:
+            return "PRÊT — DÉPART AU PREMIER MOUVEMENT", True
         if s.can_go:
             if s.tracker.gaps:
                 return "PRÊT — BARRE ESPACE POUR DÉMARRER\nLe cube s'est éteint, l'affichage peut être décalé", True
@@ -620,8 +703,9 @@ class Window(Adw.ApplicationWindow):
         if s.last and s.last is self.record:
             return self.praise, True
         if s.last:
-            end = "fin vue après une coupure" if s.last["approximatif"] else "temps enregistré"
-            return f"RÉSOLU — {end}", True
+            place = next((i for i, x in enumerate(ranked(self.visible_solves()), 1) if x is s.last), None)
+            end = "temps enregistré" if place is None else f"{place}{'er' if place == 1 else 'e'} temps sur {len(self.visible_solves())}"
+            return f"RÉSOLU — {end}" + (", fin vue après une coupure" if s.last["approximatif"] else ""), True
         return "Cube résolu, à toi de le mélanger", False
 
     def scramble_markup(self):
@@ -687,6 +771,10 @@ class Window(Adw.ApplicationWindow):
             b.set_visible(not s.running)
         self.cancel_button.set_visible(s.running)
         self.solved_button.set_visible(not s.running)
+        self.arm_button.set_visible(not s.running)
+        self.arm_button.set_label("Annuler le départ" if self.armed else "Cube mélangé")
+        self.arm_button.set_sensitive(self.armed or self.can_start)
+        self.arm_button.set_css_classes(["b", "principal"] if self.armed else ["b"])
         self.solved_button.set_sensitive(s.connected)
         # Mise en avant tant que le cube n'a pas appris l'état résolu.
         self.solved_button.set_css_classes(["b"] if s.calibrated or not s.connected else ["b", "principal"])
@@ -715,10 +803,18 @@ class Window(Adw.ApplicationWindow):
         shown = order[:ROWS] + [s for s in order[ROWS:] if s is solves[-1]]     # la dernière partie reste visible
         self.times_title.set_label(self.view.upper() + (f" — LES {ROWS} MEILLEURS" if len(solves) > ROWS else ""))
         self.times.remove_all()
+        podium = {id(s): medal for s, medal in zip(medals(solves), MEDALS)}
         for solve in shown:
-            self.times.append(self.time_row(numbers[id(solve)], solve, solve is record, solve is short, solve is solves[-1]))
+            row = self.time_row(numbers[id(solve)], solve, podium.get(id(solve)), solve is short, solve is solves[-1])
+            self.times.append(row)
+            left = self.blink_until - time.monotonic()
+            if solve is self.fresh and left > 0:
+                row.add_css_class("clignote")
+                GLib.timeout_add(int(left * 1000), lambda row=row: (row.remove_css_class("clignote"), False)[1])
+                # Une fois la liste mise en page, sinon la ligne n'a pas encore de place.
+                GLib.timeout_add(100, lambda row=row: (row.get_parent() and self.times_scroll.get_child().scroll_to(row), False)[1])
 
-    def time_row(self, number, solve, record, short, last):
+    def time_row(self, number, solve, medal, short, last):
         penalty = solve.get("penalite")
         text = f"#{number} · " + ("≈ " if solve["approximatif"] else "") + fmt(value(solve))
         first = box(label(text + (" (+2)" if penalty == "+2" else "")), vertical=False, spacing=8)
@@ -726,12 +822,15 @@ class Window(Adw.ApplicationWindow):
         first.set_tooltip_text(f"{d[8:10]}/{d[5:7]}/{d[:4]} à {d[11:16]}"
                                + (", arrêté à la main" if solve.get("manuel") else "")
                                + (", avec coupure du cube" if solve["coupure"] else ""))
-        if record:
-            first.append(label("MEILLEUR", "badge", valign=Gtk.Align.CENTER))
+        record = medal is MEDALS[0]
+        if medal:
+            first.append(label(str(MEDALS.index(medal) + 1), "medaille", medal[0], valign=Gtk.Align.CENTER, tooltip_text=medal[1]))
         notes = [label(text, "note", *classes) for text, classes, wanted in
                  (("Moins de coups", ("record",), short), ("Dernière partie", (), last)) if wanted]
         if notes:
             first = box(first, box(*notes, vertical=False, spacing=8))
+        first = box(first, label(points_text(solve), "points", xalign=0, tooltip_text=
+                                 "Score sur 1000 : le temps et le nombre de coups, multipliés par le % de mélange du cube"))
         # Après une coupure, des mouvements manquent : le total est un minimum et la vitesse serait fausse.
         moves = f"{solve['mouvements']}+" if solve["coupure"] else str(solve["mouvements"])
         speed = "–" if solve["coupure"] or not solve["temps"] else \
