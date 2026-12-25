@@ -48,6 +48,7 @@ jobs:
       - name: Tests
         run: |
           python3 tests/test_chrono.py
+          python3 tests/test_cloud.py
           xvfb-run -a dbus-run-session -- timeout 120 python3 tests/test_interface.py
       - name: Compilation
         run: packaging/build.sh
